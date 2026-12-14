@@ -93,15 +93,26 @@ if [ -d "$stage/old" ]; then
 fi
 printf '%s\n' "$channel" > "$stage/channel"
 mv -f "$stage/channel" "$marker"
+link_cli() {
+  if [ -x "$1" ]; then
+    mkdir -p "$HOME/.local/bin"
+    ln -sf "$1" "$HOME/.local/bin/$2"
+  fi
+}
 case "$asset" in
-  *.zip) [ -n "${2:-}" ] || open "$app" ;;
+  *.zip)
+    link_cli "$app/Contents/MacOS/mailcraft-cli" mailcraft-cli
+    if [ -z "${2:-}" ] && [ "${MAILCRAFT_NO_LAUNCH:-0}" != 1 ]; then open "$app"; fi
+    ;;
   *)
     desktop="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     mkdir -p "$desktop"
     # Escape the desktop entry's string layer and the Exec argument layer.
     path=$(printf '%s' "$app/bin/mailcraft" | sed 's/[%]/%%/g; s/["`$\]/\\&/g; s/\\/\\\\/g')
     printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=MailCraft' 'Categories=Network;Email;' "Exec=\"$path\"" > "$desktop/mailcraft-fork.desktop"
-    if [ -z "${2:-}" ]; then nohup "$app/bin/mailcraft" </dev/null >/dev/null 2>&1 & fi
+    link_cli "$app/bin/mailcraft" mailcraft
+    link_cli "$app/bin/mailcraft-cli" mailcraft-cli
+    if [ -z "${2:-}" ] && [ "${MAILCRAFT_NO_LAUNCH:-0}" != 1 ]; then nohup "$app/bin/mailcraft" </dev/null >/dev/null 2>&1 & fi
     ;;
 esac
 echo "MailCraft installed in $app ($channel)"

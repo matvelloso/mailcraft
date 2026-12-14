@@ -193,3 +193,230 @@ fn an_agents_search_counts_weeks_from_the_apps_first_day() {
     assert_eq!(without, 0, "first day {first}");
     assert!(with > 0, "first day {first}");
 }
+
+#[test]
+fn the_mcp_server_exposes_all_capabilities_and_maps_actions_to_real_commands() {
+    let (root, files) = sample("all-caps");
+    settings(&root, json!({"agents": true}));
+    let mut tools = MailTools::new(root.clone(), files);
+    let listed = tools.list();
+    let names: Vec<&str> = listed.iter().filter_map(|t| t["name"].as_str()).collect();
+    for expected in [
+        // Read tools
+        "list_accounts",
+        "list_messages",
+        "search_mail",
+        "semantic_search",
+        "read_message",
+        "read_thread",
+        "preview_attachment",
+        "list_drafts",
+        "list_outbox",
+        "list_calendars",
+        "list_events",
+        "search_events",
+        "find_free_time",
+        "list_reminders",
+        "list_tasks",
+        "list_task_lists",
+        "find_people",
+        "list_contacts",
+        "list_notes",
+        "everything_with",
+        "list_rules",
+        "list_search_folders",
+        "list_categories",
+        "list_junk_lists",
+        "storage_status",
+        // Action tools
+        "create_draft",
+        "reply_draft",
+        "update_draft",
+        "delete_draft",
+        "send_mail",
+        "organize_messages",
+        "manage_folder",
+        "create_event",
+        "update_event",
+        "delete_event",
+        "respond_to_invite",
+        "manage_reminder",
+        "create_rule",
+        "update_rule",
+        "delete_rule",
+        "run_rules",
+        "manage_search_folder",
+        "manage_category",
+        "update_junk_list",
+        "get_vacation",
+        "set_vacation",
+        "create_task",
+        "update_task",
+        "complete_task",
+        "delete_task",
+        "create_contact",
+        "update_contact",
+        "delete_contact",
+        "create_note",
+        "update_note",
+        "delete_note",
+        // Escape hatch & window
+        "execute_command",
+        "list_commands",
+        "inspect",
+        "screenshot",
+    ] {
+        assert!(names.contains(&expected), "missing MCP tool `{expected}` in {names:?}");
+    }
+    // Every tool must have a valid JSON Schema object and annotations.
+    for t in &listed {
+        assert_eq!(t["inputSchema"]["type"], "object", "bad schema on {}", t["name"]);
+        assert!(t["annotations"]["readOnlyHint"].is_boolean(), "missing annotations on {}", t["name"]);
+    }
+
+    // Verify every mapped typed action corresponds to an actual engine command in Session::registry().
+    let session = Session::open(None, crate::clock());
+    let reg = session.registry();
+    let sample_args = [
+        ("create_draft", json!({"to": "a@example.com"})),
+        ("reply_draft", json!({"key": "sample:1:1:INBOX"})),
+        ("update_draft", json!({"key": "sample:1:1:Drafts"})),
+        ("delete_draft", json!({"key": "sample:1:1:Drafts"})),
+        ("send_mail", json!({"to": "a@example.com", "subject": "Hi"})),
+        ("organize_messages", json!({"keys": ["sample:1:1:INBOX"], "action": "flag"})),
+        ("manage_folder", json!({"action": "create", "name": "Test"})),
+        ("manage_folder", json!({"action": "rename", "folder": "Test", "name": "Test2"})),
+        ("manage_folder", json!({"action": "delete", "folder": "Test2"})),
+        ("manage_folder", json!({"action": "empty", "role": "trash"})),
+        ("manage_folder", json!({"action": "markAllRead", "folder": "INBOX"})),
+        ("create_event", json!({"summary": "Sync", "start": "2026-12-20T10:00"})),
+        ("update_event", json!({"uid": "ev1", "summary": "Sync 2"})),
+        ("delete_event", json!({"uid": "ev1"})),
+        ("respond_to_invite", json!({"uid": "ev1", "answer": "accepted"})),
+        ("manage_reminder", json!({"action": "dismiss"})),
+        ("manage_reminder", json!({"action": "snooze", "key": "k", "minutes": 15})),
+        ("create_rule", json!({"rule": {"name": "R", "conditions": [], "actions": []}})),
+        ("update_rule", json!({"index": 0, "enabled": false})),
+        ("delete_rule", json!({"index": 0})),
+        ("run_rules", json!({"inbox": true})),
+        ("manage_search_folder", json!({"action": "create", "name": "Unread", "query": "is:unread"})),
+        ("manage_search_folder", json!({"action": "edit", "name": "Unread", "query": "is:flagged"})),
+        ("manage_search_folder", json!({"action": "delete", "name": "Unread"})),
+        ("manage_category", json!({"action": "create", "name": "Urgent"})),
+        ("manage_category", json!({"action": "edit", "name": "Urgent", "newName": "P0"})),
+        ("manage_category", json!({"action": "delete", "name": "P0"})),
+        ("update_junk_list", json!({"list": "blocked", "entry": "spam@example.com"})),
+        ("get_vacation", json!({})),
+        ("set_vacation", json!({"enabled": false})),
+        ("create_task", json!({"title": "Ship"})),
+        ("update_task", json!({"uid": "t1", "title": "Shipped"})),
+        ("complete_task", json!({"uid": "t1"})),
+        ("delete_task", json!({"uid": "t1"})),
+        ("create_contact", json!({"name": "Ada"})),
+        ("update_contact", json!({"uid": "c1", "name": "Ada L."})),
+        ("delete_contact", json!({"uid": "c1"})),
+        ("create_note", json!({"text": "Remember"})),
+        ("update_note", json!({"uid": "n1", "text": "Updated"})),
+        ("delete_note", json!({"uid": "n1"})),
+    ];
+    for (tool_name, args) in sample_args {
+        let (cmd, _) = actions::map_action(tool_name, &args).expect("action mapped").unwrap();
+        assert!(reg.get(cmd).is_some(), "MCP action `{tool_name}` mapped to nonexistent engine command `{cmd}`");
+        // With MailCraft closed, every typed action tool must refuse and explain how to enable it.
+        let err = tools.run(tool_name, &args).unwrap_err();
+        assert!(err.contains("File › Options › AI agents"), "{tool_name}: {err}");
+    }
+
+    // Verify new read tools work cleanly while MailCraft is closed.
+    let cals = tools.run("list_calendars", &json!({})).unwrap();
+    assert!(!cals["calendars"].as_array().unwrap().is_empty(), "{cals}");
+    assert!(tools.run("list_rules", &json!({})).unwrap()["rules"].is_array());
+    assert!(tools.run("list_categories", &json!({})).unwrap()["categories"].is_array());
+    assert!(tools.run("list_junk_lists", &json!({})).unwrap()["blocked"].is_array());
+    assert_eq!(tools.run("storage_status", &json!({})).unwrap()["encryption"]["enabled"], false);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn the_mcp_server_reads_encrypted_storage_with_key_and_fails_locked_without() {
+    use mailcraft_engine::store::{EncryptionMode, StorageKey};
+
+    let (root, files) = sample("encrypted");
+    settings(&root, json!({"agents": true}));
+    let key = StorageKey::generate();
+    {
+        let store = Store::open_packed(&root, &files).unwrap();
+        store.enable_encryption(&key, EncryptionMode::Env, None).unwrap();
+    }
+
+    // Without the key: fails cleanly as locked, leaving encrypted files intact.
+    let mut locked_tools = MailTools::new(root.clone(), files.clone());
+    let err = locked_tools.run("list_accounts", &json!({})).unwrap_err();
+    assert!(err.to_lowercase().contains("lock") || err.to_lowercase().contains("encrypt"), "{err}");
+
+    // With the key: every MCP read tool unlocks and reads encrypted mail, calendar, and status.
+    let mut tools = MailTools::new(root.clone(), files);
+    tools.storage_key = Some(key);
+    let status = tools.run("storage_status", &json!({})).unwrap();
+    assert_eq!(status["encryption"]["enabled"], true, "{status}");
+    assert_eq!(status["encryption"]["unlocked"], true, "{status}");
+    assert_eq!(status["encryption"]["mode"], "env", "{status}");
+
+    let found = tools.run("search_mail", &json!({"query": "ambience"})).unwrap();
+    assert!(found["found"].as_u64().unwrap() >= 1, "{found}");
+    let key_id = found["messages"][0]["key"].as_str().unwrap().to_string();
+    let thread = tools.run("read_thread", &json!({"key": key_id})).unwrap();
+    assert!(thread["total"].as_u64().unwrap() >= 1, "{thread}");
+    let preview = tools.run("preview_attachment", &json!({"key": key_id, "index": 0})).unwrap();
+    assert!(preview["text"].as_str().is_some_and(|t| t.contains("BEGIN:VCALENDAR")), "{preview}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(feature = "semantic")]
+#[test]
+#[ignore = "requires the verified offline E5 bundle"]
+fn semantic_search_over_mcp_ranks_paraphrases_encrypted_and_respects_hidden_accounts() {
+    use mailcraft_engine::store::{EncryptionMode, StorageKey};
+
+    let (root, files) = sample("semantic");
+    settings(&root, json!({"agents": true}));
+    let key = StorageKey::generate();
+    {
+        let store = Store::open_packed(&root, &files).unwrap();
+        store.enable_encryption(&key, EncryptionMode::Env, None).unwrap();
+    }
+
+    let mut tools = MailTools::new(root.clone(), files);
+    tools.storage_key = Some(key);
+
+    // 1. Paraphrase query that keyword search misses must rank Print Shop poster proof #1 via semantic_search!
+    let kw = tools.run("search_mail", &json!({"query": "permission to start printing the festival artwork"})).unwrap();
+    assert_eq!(kw["found"], 0, "keyword search should miss paraphrase: {kw}");
+
+    let sem = tools
+        .run("semantic_search", &json!({"query": "permission to start printing the festival artwork", "sources": ["mail"], "limit": 5}))
+        .unwrap();
+    assert_eq!(sem["semanticAvailable"], true, "{sem}");
+    let top = &sem["results"][0];
+    assert_eq!(top["source"], "mail", "{sem}");
+    assert!(top["item"]["subject"].as_str().is_some_and(|s| s.to_lowercase().contains("poster")), "{sem}");
+
+    // 2. search_mail with mode="hybrid" transparently uses semantic ranking too.
+    let hybrid =
+        tools.run("search_mail", &json!({"query": "permission to start printing the festival artwork", "mode": "hybrid", "limit": 5})).unwrap();
+    assert_eq!(hybrid["semanticAvailable"], true, "{hybrid}");
+    assert!(hybrid["results"][0]["item"]["subject"].as_str().is_some_and(|s| s.to_lowercase().contains("poster")), "{hybrid}");
+
+    // 3. Cross-source semantic search across events & tasks finds matching non-mail items.
+    let pim = tools.run("semantic_search", &json!({"query": "audio studio playback session", "sources": ["events", "tasks"], "limit": 5})).unwrap();
+    assert_eq!(pim["semanticAvailable"], true, "{pim}");
+    assert!(!pim["results"].as_array().unwrap().is_empty(), "{pim}");
+
+    // 4. Hidden accounts are completely excluded from semantic_search!
+    settings(&root, json!({"agents": true, "agentsHidden": ["sample"]}));
+    let hidden = tools.run("semantic_search", &json!({"query": "permission to start printing the festival artwork", "sources": ["all"]})).unwrap();
+    assert_eq!(hidden["found"], 0, "{hidden}");
+
+    let _ = std::fs::remove_dir_all(&root);
+}

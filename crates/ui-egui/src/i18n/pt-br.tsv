@@ -2713,3 +2713,26 @@ count	occurrences	ocorrências
 	Clear semantic index	Limpar índice semântico
 	Memory only	Somente na memória
 	No keyword matches.	Nenhuma correspondência de palavras-chave.
+	Action: {action}	Ação: {action}
+	Create draft	Criar rascunho
+	Delete draft	Excluir rascunho
+	Disable encryption	Desativar criptografia
+	Draft reply	Criar rascunho de resposta
+	Encrypt storage	Criptografar armazenamento
+	Encrypted with AES-256-GCM (environment key).	Criptografado com AES-256-GCM (chave de ambiente).
+	Encrypted with AES-256-GCM (keychain).	Criptografado com AES-256-GCM (chaves do sistema).
+	Encrypted with AES-256-GCM (locked).	Criptografado com AES-256-GCM (bloqueado).
+	Encrypted with AES-256-GCM (passphrase).	Criptografado com AES-256-GCM (frase secreta).
+	Folder: {folder}	Pasta: {folder}
+	Local storage encryption disabled.	Criptografia do armazenamento local desativada.
+	Local storage encryption key rotated.	Chave de criptografia do armazenamento local rotacionada.
+	Local storage is now encrypted with AES-256-GCM.	O armazenamento local agora está criptografado com AES-256-GCM.
+	Name: “{name}”	Nome: “{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Desativado: e-mails, calendário, contatos e índice de pesquisa locais são armazenados sem criptografia.
+	Organize messages	Organizar mensagens
+	Rotate key	Rotacionar chave
+	Send mail	Enviar e-mail
+	Storage encryption	Criptografia do armazenamento
+	Storage encryption status	Status da criptografia do armazenamento
+	Subject: “{subject}”	Assunto: “{subject}”
+	Update draft	Atualizar rascunho

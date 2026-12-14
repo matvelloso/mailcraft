@@ -2726,3 +2726,26 @@ count	occurrences	wystąpieniach
 	Clear semantic index	Wyczyść indeks semantyczny
 	Memory only	Tylko w pamięci
 	No keyword matches.	Brak wyników dla słów kluczowych.
+	Action: {action}	Akcja: {action}
+	Create draft	Utwórz wersję roboczą
+	Delete draft	Usuń wersję roboczą
+	Disable encryption	Wyłącz szyfrowanie
+	Draft reply	Utwórz wersję roboczą odpowiedzi
+	Encrypt storage	Zaszyfruj pamięć
+	Encrypted with AES-256-GCM (environment key).	Zaszyfrowano za pomocą AES-256-GCM (klucz środowiskowy).
+	Encrypted with AES-256-GCM (keychain).	Zaszyfrowano za pomocą AES-256-GCM (pęk kluczy).
+	Encrypted with AES-256-GCM (locked).	Zaszyfrowano za pomocą AES-256-GCM (zablokowano).
+	Encrypted with AES-256-GCM (passphrase).	Zaszyfrowano za pomocą AES-256-GCM (hasło).
+	Folder: {folder}	Folder: {folder}
+	Local storage encryption disabled.	Szyfrowanie pamięci lokalnej zostało wyłączone.
+	Local storage encryption key rotated.	Klucz szyfrowania pamięci lokalnej został zmieniony.
+	Local storage is now encrypted with AES-256-GCM.	Pamięć lokalna jest teraz zaszyfrowana za pomocą AES-256-GCM.
+	Name: “{name}”	Nazwa: „{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Wyłączone: lokalna poczta, kalendarz, kontakty i indeks wyszukiwania są przechowywane bez szyfrowania.
+	Organize messages	Porządkuj wiadomości
+	Rotate key	Zmień klucz
+	Send mail	Wyślij pocztę
+	Storage encryption	Szyfrowanie pamięci
+	Storage encryption status	Stan szyfrowania pamięci
+	Subject: “{subject}”	Temat: „{subject}”
+	Update draft	Zaktualizuj wersję roboczą

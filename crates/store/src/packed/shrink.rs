@@ -215,7 +215,11 @@ pub(super) fn read_all_batches(db: &Database) -> io::Result<usize> {
 
 /// Whether a file as kept is kept raw and would be compressed again on the way.
 fn to_compress(key: &str, kept: &[u8]) -> bool {
-    kept.len() >= DEFLATE_MIN && kept.len() as u64 <= BIGGEST && !kept.starts_with(DEFLATED) && !key.starts_with(SEARCH)
+    kept.len() >= DEFLATE_MIN
+        && kept.len() as u64 <= BIGGEST
+        && !kept.starts_with(DEFLATED)
+        && !kept.starts_with(crate::crypto::ENCRYPTED)
+        && !key.starts_with(SEARCH)
 }
 
 /// How copying a data file's batches ended ([`Packs::copy_batches`]).
@@ -304,7 +308,7 @@ fn write_copy(db: &Database, f: impl FnOnce(&mut Tables<'_>) -> io::Result<()>) 
     let mut tx = db.begin_write().map_err(disk)?;
     tx.set_durability(redb::Durability::None).map_err(other)?;
     {
-        let mut t = Tables { files: tx.open_table(FILES).map_err(disk)?, pieces: tx.open_table(PIECES).map_err(disk)?, touched: None };
+        let mut t = Tables { files: tx.open_table(FILES).map_err(disk)?, pieces: tx.open_table(PIECES).map_err(disk)?, touched: None, crypto: None };
         f(&mut t)?;
     }
     tx.commit().map_err(disk)
@@ -516,5 +520,98 @@ impl Packs {
                 remove(&copy);
             }
         }
+    }
+
+    /// Rewrite `account`'s data file into a fresh database with encryption transformed from
+    /// `read_crypto` to `write_crypto` (encrypting plaintext, rekeying, or decrypting to plain),
+    /// then seal and atomically swap it into place so zero old plaintext or old-key pages remain
+    /// in database freelist space. Returns `(entries_processed, bytes_processed)`.
+    pub(crate) fn rewrite_encryption(
+        &self,
+        account: &str,
+        read_crypto: Option<&crate::crypto::StorageCrypto>,
+        write_crypto: Option<&crate::crypto::StorageCrypto>,
+    ) -> io::Result<(usize, u64)> {
+        let Some(path) = self.file(account) else { return Ok((0, 0)) };
+        if !path.exists() {
+            return Ok((0, 0));
+        }
+        let Some(mut taken) = self.take(account)? else { return Ok((0, 0)) };
+        let Some(db) = taken.db.take() else { return Ok((0, 0)) };
+        let mut copy = CopyFile { path: copy_path(&path), kept: false };
+        match fs::remove_file(&copy.path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        let new = Database::builder().set_cache_size(CACHE).create(&copy.path).map_err(other)?;
+        grow_first(&new)?;
+        let meta = read_meta(&db.begin_read().map_err(disk)?)?;
+        let (mut after, mut entries, mut bytes) = (None::<String>, 0usize, 0u64);
+        loop {
+            let batch = read_copy_batch(&db, after.as_deref())?;
+            if batch.damaged > 0 {
+                return Err(damaged_refused(batch.damaged));
+            }
+            let mut out: Vec<(String, Vec<u8>)> = Vec::with_capacity(batch.files.len());
+            for (key, kept) in batch.files {
+                bytes = bytes.saturating_add(kept.len() as u64);
+                let transformed = transform_kept(&key, kept, read_crypto, write_crypto)?;
+                out.push((key, transformed));
+            }
+            if !out.is_empty() {
+                entries = entries.saturating_add(out.len());
+                write_copy(&new, |t| {
+                    for (k, v) in &out {
+                        t.put_kept(k, v)?;
+                    }
+                    Ok(())
+                })?;
+            }
+            if batch.last.is_some() {
+                after = batch.last;
+            }
+            if batch.end {
+                break;
+            }
+        }
+        seal_copy(&new, &meta)?;
+        drop(new);
+        drop(db);
+        self.swap_in(account, &mut copy, &path, taken)?;
+        Ok((entries, bytes))
+    }
+}
+
+/// Transform one kept data-file value from `read_crypto` to `write_crypto` without needless
+/// decompression/recompression.
+fn transform_kept(
+    key: &str,
+    kept: Vec<u8>,
+    read_crypto: Option<&crate::crypto::StorageCrypto>,
+    write_crypto: Option<&crate::crypto::StorageCrypto>,
+) -> io::Result<Vec<u8>> {
+    let (payload, compressed) = if kept.starts_with(crate::crypto::ENCRYPTED) {
+        let rc = read_crypto.ok_or_else(|| crate::locked_io("missing current storage key to decrypt data file entry"))?;
+        rc.decrypt(crate::crypto::Domain::Data, &kept)?
+    } else if let Some(stream) = kept.strip_prefix(DEFLATED) {
+        (stream.to_vec(), true)
+    } else if write_crypto.is_some() && !key.starts_with(SEARCH) {
+        match pack(&kept) {
+            std::borrow::Cow::Owned(p) => match p.strip_prefix(DEFLATED) {
+                Some(stream) => (stream.to_vec(), true),
+                None => (p, false),
+            },
+            std::borrow::Cow::Borrowed(_) => (kept, false),
+        }
+    } else {
+        (kept, false)
+    };
+
+    if let Some(wc) = write_crypto {
+        wc.encrypt(crate::crypto::Domain::Data, &payload, compressed)
+    } else if compressed {
+        Ok([DEFLATED, payload.as_slice()].concat())
+    } else {
+        Ok(pack(&payload).into_owned())
     }
 }

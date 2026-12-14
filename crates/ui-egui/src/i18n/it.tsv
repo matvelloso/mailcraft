@@ -2712,3 +2712,26 @@ count	occurrences	ripetizioni
 	Clear semantic index	Cancella indice semantico
 	Memory only	Solo in memoria
 	No keyword matches.	Nessun risultato per le parole chiave.
+	Action: {action}	Azione: {action}
+	Create draft	Crea bozza
+	Delete draft	Elimina bozza
+	Disable encryption	Disattiva crittografia
+	Draft reply	Crea bozza di risposta
+	Encrypt storage	Crittografa archivio
+	Encrypted with AES-256-GCM (environment key).	Crittografato con AES-256-GCM (chiave di ambiente).
+	Encrypted with AES-256-GCM (keychain).	Crittografato con AES-256-GCM (portachiavi).
+	Encrypted with AES-256-GCM (locked).	Crittografato con AES-256-GCM (bloccato).
+	Encrypted with AES-256-GCM (passphrase).	Crittografato con AES-256-GCM (passphrase).
+	Folder: {folder}	Cartella: {folder}
+	Local storage encryption disabled.	Crittografia dell'archivio locale disattivata.
+	Local storage encryption key rotated.	Chiave di crittografia dell'archivio locale ruotata.
+	Local storage is now encrypted with AES-256-GCM.	L'archivio locale è ora crittografato con AES-256-GCM.
+	Name: “{name}”	Nome: «{name}»
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Disattiva: posta, calendario, contatti e indice di ricerca locali sono salvati senza crittografia.
+	Organize messages	Organizza messaggi
+	Rotate key	Ruota chiave
+	Send mail	Invia posta
+	Storage encryption	Crittografia archivio
+	Storage encryption status	Stato crittografia archivio
+	Subject: “{subject}”	Oggetto: «{subject}»
+	Update draft	Aggiorna bozza

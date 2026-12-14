@@ -358,6 +358,18 @@ pub trait Services: Sendable {
     fn move_data_folder(&mut self, _to: Option<&std::path::Path>) -> Result<Option<PathBuf>, String> {
         Err("not available".into())
     }
+    /// Enable at-rest storage encryption for `store`, persisting the key in the OS credential store.
+    fn encrypt_storage(&mut self, _store: &mailcraft_engine::store::Store) -> Result<mailcraft_engine::store::MigrationReport, String> {
+        Err("not available".into())
+    }
+    /// Rotate the at-rest storage encryption key for `store`.
+    fn rekey_storage(&mut self, _store: &mailcraft_engine::store::Store) -> Result<mailcraft_engine::store::MigrationReport, String> {
+        Err("not available".into())
+    }
+    /// Disable at-rest storage encryption for `store`, decrypting all local files.
+    fn disable_storage_encryption(&mut self, _store: &mailcraft_engine::store::Store) -> Result<mailcraft_engine::store::MigrationReport, String> {
+        Err("not available".into())
+    }
     /// A frame of a video file for its thumbnail. Called each frame until it isn't
     /// [`VideoFrame::Pending`], so slow work belongs on another thread.
     fn video_frame(&mut self, _path: &std::path::Path) -> VideoFrame {

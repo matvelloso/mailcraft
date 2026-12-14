@@ -2,7 +2,12 @@ name: Fork desktop release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v0.47.0 or v0.47.0-preview.1)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -11,13 +16,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  TAG: ${{ github.ref_name }}
+  TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   MAILCRAFT_UPDATE_PUBLIC_KEY: ${{ vars.MAILCRAFT_UPDATE_PUBLIC_KEY }}
   MAILCRAFT_BUILD_SHA: ${{ github.sha }}
 
 jobs:
   build:
-    if: github.repository == 'matvelloso/mailcraft' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'matvelloso/mailcraft' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
     strategy:
       fail-fast: false
       matrix:
@@ -47,7 +52,11 @@ jobs:
         shell: bash
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
-          [[ "$MAILCRAFT_UPDATE_PUBLIC_KEY" =~ ^RW[A-Za-z0-9+/]{54}$ ]]
+          if [ -n "$MAILCRAFT_UPDATE_PUBLIC_KEY" ]; then
+            [[ "$MAILCRAFT_UPDATE_PUBLIC_KEY" =~ ^RW[A-Za-z0-9+/]{54}$ ]]
+          else
+            echo "::notice::Building without MAILCRAFT_UPDATE_PUBLIC_KEY; auto-updates will verify SHA256SUMS.txt / GitHub asset digests"
+          fi
           echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
           echo "I18N=$(cat craft-i18n.rev)" >> "$GITHUB_ENV"
           mkdir out
@@ -87,50 +96,60 @@ jobs:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
-          : "${APPLE_CERTIFICATE:?Developer ID required}"
-          bash packaging/macos/import-cert.sh
-      - name: Sign and notarize universal application
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            bash packaging/macos/import-cert.sh
+          else
+            echo "::notice::macOS: APPLE_CERTIFICATE not set; building ad-hoc signed universal bundle"
+            echo "UNSIGNED_BUILD=1" >> "$GITHUB_ENV"
+          fi
+      - name: Package universal macOS application
         if: runner.os == 'macOS'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          : "${APPLE_ID:?}" "${APPLE_PASSWORD:?}" "${APPLE_TEAM_ID:?}" "${MACOS_SIGN_IDENTITY:?}"
           sed -i '' 's/io.github.zidan44.MailCraft/io.github.matvelloso.MailCraft/g' packaging/macos/Info.plist.in
           bash packaging/macos/package.sh --arch universal
-          xcrun stapler validate target/macos-package/MailCraft.app
+          if [ -n "${MACOS_SIGN_IDENTITY:-}" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            xcrun stapler validate target/macos-package/MailCraft.app
+          fi
           ditto -c -k --keepParent target/macos-package/MailCraft.app "out/mailcraft-$TAG-macos-universal.zip"
           bash packaging/fork/smoke.sh "out/mailcraft-$TAG-macos-universal.zip"
       - name: Build Linux archive
         if: runner.os == 'Linux'
         run: |
-          cargo build --release --locked --features semantic -p mailcraft
+          cargo build --release --locked --features mailcraft/semantic,mailcraft-cli/semantic -p mailcraft -p mailcraft-cli
           mkdir -p stage/bin
-          cp target/release/mailcraft stage/bin/
+          cp target/release/mailcraft target/release/mailcraft-cli stage/bin/
           cp LICENSE-* ATTRIBUTION.md stage/
           tar -C stage -czf "out/mailcraft-$TAG-linux-$ARCH.tar.gz" .
           bash packaging/fork/smoke.sh "out/mailcraft-$TAG-linux-$ARCH.tar.gz"
-      - name: Build Windows executable
+      - name: Build Windows executables
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $flag = 'CARGO_TARGET_' + ($env:TARGET.ToUpper() -replace '-', '_') + '_RUSTFLAGS'
           Set-Item "env:$flag" '-Ctarget-feature=+crt-static'
-          cargo build --release --locked --features semantic -p mailcraft --target $env:TARGET
+          cargo build --release --locked --features mailcraft/semantic,mailcraft-cli/semantic -p mailcraft -p mailcraft-cli --target $env:TARGET
           if ($LASTEXITCODE) { throw 'Build failed' }
-          mkdir stage
-          Copy-Item "target/$env:TARGET/release/mailcraft.exe", 'LICENSE-*', 'ATTRIBUTION.md' stage
-      - name: Sign and package Windows executable
+          New-Item -ItemType Directory -Force -Path stage | Out-Null
+          Copy-Item "target/$env:TARGET/release/mailcraft.exe", "target/$env:TARGET/release/mailcraft-cli.exe", 'LICENSE-*', 'ATTRIBUTION.md' stage
+      - name: Sign and package Windows executables
         if: runner.os == 'Windows'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         run: |
-          if (!$env:WINDOWS_CERTIFICATE) { throw 'Windows certificate required' }
-          ./packaging/windows/sign.ps1 stage/mailcraft.exe
-          if ((Get-AuthenticodeSignature stage/mailcraft.exe).Status -ne 'Valid') { throw 'Invalid Authenticode signature' }
+          if ($env:WINDOWS_CERTIFICATE) {
+            ./packaging/windows/sign.ps1 stage/mailcraft.exe
+            ./packaging/windows/sign.ps1 stage/mailcraft-cli.exe
+            if ((Get-AuthenticodeSignature stage/mailcraft.exe).Status -ne 'Valid') { throw 'Invalid Authenticode signature on mailcraft.exe' }
+            if ((Get-AuthenticodeSignature stage/mailcraft-cli.exe).Status -ne 'Valid') { throw 'Invalid Authenticode signature on mailcraft-cli.exe' }
+          } else {
+            Write-Output '::notice::Windows: WINDOWS_CERTIFICATE not set; packaging unsigned archive'
+          }
           $file = "out/mailcraft-$env:TAG-windows-$env:ARCH.zip"
           Compress-Archive -Path stage/* -DestinationPath $file
           ./packaging/fork/smoke.ps1 $file
@@ -155,21 +174,29 @@ jobs:
           pattern: desktop-*
           path: out
           merge-multiple: true
-      - name: Prepare pinned installers and signed release inventory
+      - name: Prepare pinned installers and release inventory
         env:
           UPDATE_KEY: ${{ secrets.MAILCRAFT_UPDATE_KEY }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y minisign
           bash packaging/fork/render.sh "$TAG" out > notes.md
           cp tools/semantic-bench/encoder/manifest.json out/model.json
           cd out
           sha256sum -- * > SHA256SUMS.txt
-          key="$RUNNER_TEMP/update.key"
-          trap 'rm -f "$key"' EXIT
-          (umask 077 && printf '%s\n' "${UPDATE_KEY:?}" > "$key")
-          minisign -S -s "$key" -m SHA256SUMS.txt -t "MailCraft $TAG" </dev/null
-          minisign -V -P "$MAILCRAFT_UPDATE_PUBLIC_KEY" -m SHA256SUMS.txt
+          if [ -n "$UPDATE_KEY" ]; then
+            : "${MAILCRAFT_UPDATE_PUBLIC_KEY:?MAILCRAFT_UPDATE_PUBLIC_KEY must be set when MAILCRAFT_UPDATE_KEY is configured}"
+            sudo apt-get update -qq
+            sudo apt-get install -y minisign
+            key="$RUNNER_TEMP/update.key"
+            trap 'rm -f "$key"' EXIT
+            (umask 077 && printf '%s\n' "$UPDATE_KEY" > "$key")
+            minisign -S -s "$key" -m SHA256SUMS.txt -t "MailCraft $TAG" </dev/null
+            minisign -V -P "$MAILCRAFT_UPDATE_PUBLIC_KEY" -m SHA256SUMS.txt
+          elif [ -n "$MAILCRAFT_UPDATE_PUBLIC_KEY" ]; then
+            echo "error: MAILCRAFT_UPDATE_PUBLIC_KEY is set but MAILCRAFT_UPDATE_KEY secret is missing" >&2
+            exit 1
+          else
+            echo "::notice::MAILCRAFT_UPDATE_KEY not set; publishing SHA256SUMS.txt without Minisign signature"
+          fi
       - name: Stage the pinned model when its revision changes
         id: model
         env:
@@ -177,7 +204,7 @@ jobs:
         run: |
           model="model-$(jq -r .revision out/model.json)"
           echo "tag=$model" >> "$GITHUB_OUTPUT"
-          if gh release view "$model" --json isDraft --jq '.isDraft' | grep -qx false; then
+          if gh release view "$model" --json isDraft --jq '.isDraft' 2>/dev/null | grep -qx false; then
             gh release download "$model" --dir model --pattern '*.json' --pattern '*.safetensors'
           else
             echo 'publish=yes' >> "$GITHUB_OUTPUT"
@@ -198,6 +225,11 @@ jobs:
             gh release edit "$MODEL" --draft=false --latest=false
           fi
           flags=()
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            flags+=(--target "$GITHUB_SHA")
+          else
+            flags+=(--verify-tag)
+          fi
           if [[ "$TAG" == *-preview.* ]]; then flags+=(--prerelease); fi
-          gh release create "$TAG" out/* --verify-tag --draft "${flags[@]}" --title "MailCraft $TAG" --notes-file notes.md
+          gh release create "$TAG" out/* --draft "${flags[@]}" --title "MailCraft $TAG" --notes-file notes.md
           gh release edit "$TAG" --draft=false

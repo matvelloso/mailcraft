@@ -2712,3 +2712,26 @@ count	occurrences	회
 	Clear semantic index	의미 검색 색인 지우기
 	Memory only	메모리에만 저장
 	No keyword matches.	키워드와 일치하는 항목이 없습니다.
+	Action: {action}	작업: {action}
+	Create draft	임시 보관함 작성
+	Delete draft	임시 보관함 삭제
+	Disable encryption	암호화 사용 안 함
+	Draft reply	답장 임시 보관함 작성
+	Encrypt storage	저장소 암호화
+	Encrypted with AES-256-GCM (environment key).	AES-256-GCM으로 암호화됨(환경 키).
+	Encrypted with AES-256-GCM (keychain).	AES-256-GCM으로 암호화됨(키체인).
+	Encrypted with AES-256-GCM (locked).	AES-256-GCM으로 암호화됨(잠김).
+	Encrypted with AES-256-GCM (passphrase).	AES-256-GCM으로 암호화됨(암호 문구).
+	Folder: {folder}	폴더: {folder}
+	Local storage encryption disabled.	로컬 저장소 암호화가 비활성화되었습니다.
+	Local storage encryption key rotated.	로컬 저장소 암호화 키가 교체되었습니다.
+	Local storage is now encrypted with AES-256-GCM.	이제 로컬 저장소가 AES-256-GCM으로 암호화됩니다.
+	Name: “{name}”	이름: “{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	꺼짐: 로컬 메일, 일정, 연락처 및 검색 인덱스가 암호화되지 않은 상태로 저장됩니다.
+	Organize messages	메시지 정리
+	Rotate key	키 교체
+	Send mail	메일 보내기
+	Storage encryption	저장소 암호화
+	Storage encryption status	저장소 암호화 상태
+	Subject: “{subject}”	제목: “{subject}”
+	Update draft	임시 보관함 업데이트

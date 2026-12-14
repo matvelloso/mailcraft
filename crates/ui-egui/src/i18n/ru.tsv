@@ -2726,3 +2726,26 @@ count	occurrences	повторений
 	Clear semantic index	Очистить семантический индекс
 	Memory only	Только в памяти
 	No keyword matches.	Нет совпадений по ключевым словам.
+	Action: {action}	Действие: {action}
+	Create draft	Создать черновик
+	Delete draft	Удалить черновик
+	Disable encryption	Отключить шифрование
+	Draft reply	Создать черновик ответа
+	Encrypt storage	Зашифровать хранилище
+	Encrypted with AES-256-GCM (environment key).	Зашифровано с AES-256-GCM (ключ среды).
+	Encrypted with AES-256-GCM (keychain).	Зашифровано с AES-256-GCM (связка ключей).
+	Encrypted with AES-256-GCM (locked).	Зашифровано с AES-256-GCM (заблокировано).
+	Encrypted with AES-256-GCM (passphrase).	Зашифровано с AES-256-GCM (кодовая фраза).
+	Folder: {folder}	Папка: {folder}
+	Local storage encryption disabled.	Шифрование локального хранилища отключено.
+	Local storage encryption key rotated.	Ключ шифрования локального хранилища обновлён.
+	Local storage is now encrypted with AES-256-GCM.	Локальное хранилище теперь зашифровано с AES-256-GCM.
+	Name: “{name}”	Имя: «{name}»
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Выкл.: локальная почта, календарь, контакты и поисковый индекс хранятся без шифрования.
+	Organize messages	Упорядочить сообщения
+	Rotate key	Обновить ключ
+	Send mail	Отправить письмо
+	Storage encryption	Шифрование хранилища
+	Storage encryption status	Состояние шифрования хранилища
+	Subject: “{subject}”	Тема: «{subject}»
+	Update draft	Обновить черновик

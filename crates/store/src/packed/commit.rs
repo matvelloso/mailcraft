@@ -469,6 +469,8 @@ impl Packs {
     ) -> io::Result<()> {
         #[cfg(test)]
         let start = Instant::now();
+        // Refuse writes immediately when encrypted storage is locked.
+        let crypto = self.crypto.for_write()?;
         let mut tx = db.begin_write().map_err(disk)?;
         let _writing = self.writes.begin();
         // Let go of after a failed write meanwhile: what the writer counted on may be gone. A
@@ -510,7 +512,7 @@ impl Packs {
         // write that didn't see it had committed by then): what this changes is taken again.
         let touched = {
             let touched = self.copying(account).then(Vec::new);
-            let mut tables = Tables { files: tx.open_table(FILES).map_err(disk)?, pieces: tx.open_table(PIECES).map_err(disk)?, touched };
+            let mut tables = Tables { files: tx.open_table(FILES).map_err(disk)?, pieces: tx.open_table(PIECES).map_err(disk)?, touched, crypto };
             f(&mut tables, &tx)?;
             tables.touched
         };
@@ -550,7 +552,7 @@ impl Packs {
         if let Some((p, bytes)) = put {
             match self.place(p) {
                 Place::In(a, k) => by_account.entry(a).or_default().0 = Some((k, bytes)),
-                Place::Account(_) | Place::Disk => write_atomic(p, bytes)?,
+                Place::Account(_) | Place::Disk => self.write_disk(p, bytes)?,
             }
         }
         for p in gone {
@@ -574,7 +576,7 @@ impl Packs {
                 }
                 Ok(())
             })
-            .map_err(|source| StoreError::Io { path: a.clone(), source })?;
+            .map_err(|source| io_err_str(a.clone(), source))?;
         }
         Ok(())
     }
@@ -585,7 +587,7 @@ impl Packs {
         for (a, files) in self.sources_by_account(items)? {
             let bytes = files.iter().map(|(_, p)| p.kept_len()).fold(0usize, usize::saturating_add);
             let how = if durable { Commit::PLAIN } else { Commit::BATCH };
-            self.change_with(&a, how, bytes, |t| put_prepared(t, &files)).map_err(|source| StoreError::Io { path: a.clone(), source })?;
+            self.change_with(&a, how, bytes, |t| put_prepared(t, &files)).map_err(|source| io_err_str(a.clone(), source))?;
         }
         Ok(())
     }
@@ -597,7 +599,7 @@ impl Packs {
         for (p, prepared) in items {
             match self.place(&p) {
                 Place::In(a, k) => by_account.entry(a).or_default().push((k, prepared)),
-                Place::Account(_) | Place::Disk => write_atomic(&p, &prepared.into_raw().map_err(io_err(&p))?)?,
+                Place::Account(_) | Place::Disk => self.write_disk(&p, &prepared.into_raw().map_err(io_err(&p))?)?,
             }
         }
         Ok(by_account)
@@ -613,7 +615,7 @@ impl Packs {
         for (p, bytes) in docs {
             match self.place(&p) {
                 Place::In(a, k) => by_account.entry(a).or_default().1.push((k, bytes)),
-                Place::Account(_) | Place::Disk => write_atomic(&p, &bytes)?,
+                Place::Account(_) | Place::Disk => self.write_disk(&p, &bytes)?,
             }
         }
         for (a, (files, docs)) in by_account {
@@ -624,7 +626,7 @@ impl Packs {
                 }
                 Ok(())
             })
-            .map_err(|source| StoreError::Io { path: a.clone(), source })?;
+            .map_err(|source| io_err_str(a.clone(), source))?;
         }
         Ok(())
     }
@@ -665,11 +667,21 @@ impl Packs {
 }
 
 /// Sources made ready ([`Store::prepare`](crate::Store::prepare)) put in a data file's tables
-/// as they were made: compressed ones as kept, the rest as they are.
+/// as they were made: compressed ones as kept (and encrypted when storage encryption is active),
+/// the rest as they are.
 fn put_prepared(t: &mut Tables<'_>, files: &[(String, Prepared)]) -> io::Result<()> {
     for (k, prepared) in files {
         if prepared.kept {
-            t.put_kept(k, &prepared.bytes)?;
+            if let Some(crypto) = &t.crypto {
+                let (payload, compressed) = match prepared.bytes.strip_prefix(DEFLATED) {
+                    Some(stream) => (stream, true),
+                    None => (prepared.bytes.as_slice(), false),
+                };
+                let enc = crypto.encrypt(crate::crypto::Domain::Data, payload, compressed)?;
+                t.put_kept(k, &enc)?;
+            } else {
+                t.put_kept(k, &prepared.bytes)?;
+            }
         } else {
             t.put(k, &prepared.bytes)?;
         }

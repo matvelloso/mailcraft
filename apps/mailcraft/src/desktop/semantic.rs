@@ -142,6 +142,10 @@ pub(crate) struct Search {
     state: SemanticView,
 }
 
+pub(crate) fn bundle_dir() -> Option<PathBuf> {
+    bundle()
+}
+
 fn bundle() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("MAILCRAFT_SEMANTIC_MODEL") {
         return Some(path.into());

@@ -645,6 +645,57 @@ impl Session {
         }
         Ok(n)
     }
+
+    /// Run a selection-based action `op` on arbitrary `keys` (across any folder/account) without
+    /// altering the window's view, list, selection, focus, anchor, or reading pane. When
+    /// `removes` is true and `op` succeeds, any affected keys are pruned from the saved
+    /// selection/focus/anchor/reading so the UI never holds a stale key.
+    pub(crate) fn with_target_keys(&mut self, keys: &[MessageKey], removes: bool, op: impl FnOnce(&mut Session) -> CmdResult) -> CmdResult {
+        if keys.is_empty() {
+            return Err(CmdError::Params("`keys` must not be empty".into()));
+        }
+        let mut unique: Vec<MessageKey> = Vec::with_capacity(keys.len());
+        let mut seen = HashSet::new();
+        for k in keys {
+            if seen.insert(k.clone()) {
+                unique.push(k.clone());
+            }
+        }
+        let mut targets: Vec<SharedSummary> = Vec::with_capacity(unique.len());
+        for k in &unique {
+            let found = self.folder_state(&k.account, &k.folder).messages.iter().find(|m| m.key == *k && !m.flags.deleted).cloned();
+            match found {
+                Some(m) => targets.push(m),
+                None => return Err(CmdError::Params(format!("no message `{}`", k.to_id()))),
+            }
+        }
+        let saved_list = std::mem::replace(&mut self.list, targets);
+        let saved_nav = std::mem::take(&mut self.nav);
+        let saved_selection = std::mem::replace(&mut self.selection, unique);
+        let saved_focus = self.focus.take();
+        let saved_anchor = self.anchor.take();
+        let saved_reading = self.reading.take();
+
+        let done = op(self);
+
+        self.list = saved_list;
+        self.nav = saved_nav;
+        if removes && done.is_ok() {
+            self.selection = saved_selection.into_iter().filter(|k| !seen.contains(k)).collect();
+            self.focus = saved_focus.filter(|k| !seen.contains(k));
+            self.anchor = saved_anchor.filter(|k| !seen.contains(k));
+            self.reading = saved_reading.filter(|r| !seen.contains(&r.key));
+        } else {
+            self.selection = saved_selection;
+            self.focus = saved_focus;
+            self.anchor = saved_anchor;
+            self.reading = saved_reading;
+        }
+        if done.is_ok() {
+            self.refresh_list();
+        }
+        done
+    }
 }
 
 /// Message keys by their account, the accounts in order (the changes made to each go out so).

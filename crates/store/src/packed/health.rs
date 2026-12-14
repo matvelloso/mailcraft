@@ -330,7 +330,7 @@ pub(super) fn walk(tx: &redb::ReadTransaction, sample: bool) -> io::Result<Walk>
             (Some(_), None) => continue,
         };
         w.sampled = w.sampled.saturating_add(kept);
-        if head.is_empty() || head.starts_with(DEFLATED) {
+        if head.is_empty() || head.starts_with(DEFLATED) || head.starts_with(crate::crypto::ENCRYPTED) {
             continue;
         }
         // Kept raw: worth compressing again only if it does compress (a picture, an archive,

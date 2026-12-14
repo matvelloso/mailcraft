@@ -246,6 +246,13 @@ impl Session {
         self.index_of(key).and_then(|i| self.list.get(i)).map(|m| &**m)
     }
 
+    /// Look up a message summary in the active list or in any already-loaded folder cache.
+    pub fn summary_any(&self, key: &MessageKey) -> Option<&Summary> {
+        self.summary(key).or_else(|| {
+            self.cache.get(&(key.account.clone(), key.folder.clone())).and_then(|st| st.messages.iter().find(|m| m.key == *key).map(|m| &**m))
+        })
+    }
+
     /// The selected messages (in list order), copied. What's drawn each frame uses
     /// [`Session::selected_iter`] or [`Session::first_selected`], which copy nothing; a command
     /// [`Session::selected_shared`].

@@ -25,7 +25,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use redb::{Database, ReadableDatabase, ReadableTable, TableDefinition};
 
 use crate::files::read_settled;
-use crate::{CACHE, CommitTimes, OpenProgress, Prepared, Result, StoreError, io_err, lock, write_atomic};
+use crate::{CACHE, CommitTimes, OpenProgress, Prepared, Result, StoreError, io_err, io_err_str, lock, write_atomic};
 
 mod beside;
 mod commit;
@@ -132,6 +132,7 @@ enum Place {
 pub(crate) struct Packs {
     root: PathBuf,
     dir: PathBuf,
+    crypto: crate::crypto::CryptoSlot,
     open: Mutex<Open>,
     /// An account's data file opened (or not), for those waiting on it.
     opened: Condvar,
@@ -171,19 +172,20 @@ impl std::fmt::Debug for Packs {
 
 impl Packs {
     /// Data files for the store at `root`, kept in `dir`; folders from before are brought in.
-    pub(crate) fn open(root: &Path, dir: &Path) -> Result<Packs> {
-        let p = Packs::new(root, dir)?;
+    pub(crate) fn open(root: &Path, dir: &Path, crypto: crate::crypto::CryptoSlot) -> Result<Packs> {
+        let p = Packs::new(root, dir, crypto)?;
         p.bring_in_folders()?;
         Ok(p)
     }
 
     /// Data files for the store at `root`, kept in `dir`, none of them opened yet.
-    pub(crate) fn new(root: &Path, dir: &Path) -> Result<Packs> {
+    pub(crate) fn new(root: &Path, dir: &Path, crypto: crate::crypto::CryptoSlot) -> Result<Packs> {
         fs::create_dir_all(dir).map_err(io_err(dir))?;
-        let names = names::read(root, dir)?;
+        let names = names::read(root, dir, &crypto)?;
         Ok(Packs {
             root: root.to_path_buf(),
             dir: dir.to_path_buf(),
+            crypto,
             open: Mutex::default(),
             opened: Condvar::new(),
             names: Mutex::new(names),
@@ -213,6 +215,21 @@ impl Packs {
         &self.dir
     }
 
+    /// Account folder segments currently mapped to data files.
+    pub(crate) fn known_accounts(&self) -> Vec<String> {
+        lock(&self.names).keys().cloned().collect()
+    }
+
+    pub(super) fn read_disk(&self, p: &Path) -> io::Result<Vec<u8>> {
+        let raw = read_settled(p)?;
+        self.crypto.read_bytes(crate::crypto::CryptoSlot::domain_for(&self.root, p), raw)
+    }
+
+    pub(super) fn write_disk(&self, p: &Path, bytes: &[u8]) -> Result<()> {
+        let data = self.crypto.write_bytes(crate::crypto::CryptoSlot::domain_for(&self.root, p), bytes).map_err(io_err(p))?;
+        write_atomic(p, &data)
+    }
+
     fn place(&self, p: &Path) -> Place {
         let Ok(rel) = p.strip_prefix(&self.root) else { return Place::Disk };
         let parts: Vec<&str> = rel.iter().filter_map(|s| s.to_str()).collect();
@@ -236,7 +253,7 @@ impl Packs {
         if let Some(n) = lock(&self.names).get(account) {
             return n.clone();
         }
-        let stem = names::stem(&self.root, account);
+        let stem = names::stem(&self.root, account, &self.crypto);
         let mut names = lock(&self.names);
         let taken = |n: &str| names.values().any(|v| v.eq_ignore_ascii_case(n)) || self.dir.join(n).exists();
         let mut name = format!("{stem}.{EXTENSION}");
@@ -257,7 +274,7 @@ impl Packs {
         let Some(db) = self.db(account, false)? else { return Ok(None) };
         let tx = db.begin_read().map_err(other)?;
         let Some(table) = files_of(&tx).map_err(other)? else { return Ok(None) };
-        read_file(&tx, &table, key)
+        read_file(&tx, &table, key, Some(&self.crypto))
     }
 
     /// Whether a file is there (without reading it).
@@ -342,7 +359,7 @@ impl Packs {
         for (p, bytes) in items {
             match self.place(p) {
                 Place::In(a, k) => by_account.entry(a).or_default().push((k, bytes.as_slice())),
-                Place::Account(_) | Place::Disk => write_atomic(p, bytes)?,
+                Place::Account(_) | Place::Disk => self.write_disk(p, bytes)?,
             }
         }
         for (a, files) in by_account {
@@ -352,7 +369,7 @@ impl Packs {
                 }
                 Ok(())
             })
-            .map_err(|source| StoreError::Io { path: a.clone(), source })?;
+            .map_err(|source| io_err_str(a.clone(), source))?;
         }
         Ok(())
     }
@@ -367,7 +384,7 @@ impl Packs {
                 Place::In(a, k) => by_account.entry(a).or_default().push((p.as_path(), k)),
                 Place::Account(_) | Place::Disk => {
                     if let Some(bytes) = read(p)? {
-                        write_atomic(p, &bytes)?;
+                        self.write_disk(p, &bytes)?;
                     }
                 }
             }
@@ -390,7 +407,7 @@ impl Packs {
             if let Some(e) = unread {
                 return Err(e);
             }
-            done.map_err(|source| StoreError::Io { path: a.clone(), source })?;
+            done.map_err(|source| io_err_str(a.clone(), source))?;
         }
         Ok(())
     }
@@ -399,16 +416,14 @@ impl Packs {
         match self.place(p) {
             Place::In(a, k) => self.get(&a, &k)?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound)),
             Place::Account(_) => Err(io::Error::from(io::ErrorKind::IsADirectory)),
-            Place::Disk => read_settled(p),
+            Place::Disk => self.read_disk(p),
         }
     }
 
     pub(crate) fn write(&self, p: &Path, bytes: &[u8]) -> Result<()> {
         match self.place(p) {
-            Place::In(a, k) => {
-                self.change(&a, |t| t.put(k.as_str(), bytes)).map_err(|source| StoreError::Io { path: p.display().to_string(), source })
-            }
-            Place::Account(_) | Place::Disk => write_atomic(p, bytes),
+            Place::In(a, k) => self.change(&a, |t| t.put(k.as_str(), bytes)).map_err(io_err(p)),
+            Place::Account(_) | Place::Disk => self.write_disk(p, bytes),
         }
     }
 
@@ -429,6 +444,7 @@ impl Packs {
                             t.put_kept(new.as_str(), &v)?;
                             if v.len() >= DEFLATE_MIN
                                 && !v.starts_with(DEFLATED)
+                                && !v.starts_with(crate::crypto::ENCRYPTED)
                                 && !new.starts_with(SEARCH)
                                 && raw_to.as_ref().is_none_or(|r| new < *r)
                             {
@@ -572,7 +588,8 @@ impl Packs {
     /// the folders lease is held alone meanwhile, or nothing is brought in and that's the error.
     fn bring_in_folders(&self) -> Result<()> {
         let Ok(rd) = fs::read_dir(&self.root) else { return Ok(()) };
-        let accounts: Vec<String> = read_settled(&self.root.join("accounts.json"))
+        let accounts: Vec<String> = self
+            .read_disk(&self.root.join("accounts.json"))
             .ok()
             .and_then(|b| serde_json::from_slice::<Vec<mailcraft_model::AccountConfig>>(&b).ok())
             .map(|l| l.into_iter().map(|a| crate::safe_segment(&a.id)).collect())
@@ -609,14 +626,14 @@ impl Packs {
                     for (key, path) in &files {
                         // A file already in the data file is newer than one left in a folder.
                         if !t.has(key.as_str())? {
-                            t.put(key.as_str(), &fs::read(path)?)?;
+                            t.put(key.as_str(), &self.read_disk(path)?)?;
                         }
                     }
                     Ok(())
                 })?;
                 for (key, path) in &files {
                     let back = self.get(&name, key)?;
-                    if back.is_none() || (!had_file && back != fs::read(path).ok()) {
+                    if back.is_none() || (!had_file && back != self.read_disk(path).ok()) {
                         return Err(other(format!("{key} didn't come in whole")));
                     }
                 }
@@ -664,10 +681,11 @@ fn held_elsewhere(e: &io::Error) -> bool {
 pub(crate) fn read_data_file(
     path: &Path,
     tmp: &Path,
+    crypto: Option<&crate::crypto::CryptoSlot>,
     stop: &dyn Fn() -> bool,
     each: &mut dyn FnMut(Vec<(String, Vec<u8>)>) -> Result<()>,
 ) -> Result<usize> {
-    let io_err = |source: io::Error| StoreError::Io { path: path.display().to_string(), source };
+    let io_err = |source: io::Error| io_err_str(path.display().to_string(), source);
     let in_use = || io_err(io::Error::other("it's in use: an account in MailCraft has it open"));
     // An account here (or in another copy) has it open: its commits would tear the copy. The
     // database's locks no longer keep its data from being read, so they're asked.
@@ -686,7 +704,10 @@ pub(crate) fn read_data_file(
         let (mut batch, mut size, mut n) = (Vec::new(), 0usize, 0usize);
         for item in table.iter().map_err(|e| not_ours(&e))? {
             let (k, _) = item.map_err(|e| not_ours(&e))?;
-            let Some(v) = read_file(&tx, &table, k.value()).map_err(|e| not_ours(&e))? else { continue };
+            let Some(v) = read_file(&tx, &table, k.value(), crypto).map_err(|e| if crate::is_locked_io(&e) { io_err(e) } else { not_ours(&e) })?
+            else {
+                continue;
+            };
             size = size.saturating_add(v.len());
             batch.push((k.value().to_string(), v));
             n += 1;

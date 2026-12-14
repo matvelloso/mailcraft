@@ -45,9 +45,11 @@ pub(crate) fn open(
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let (mut store, mut moved) = (store, moved);
             if let Some(Err(e)) = store.as_ref().map(Store::open_data_files) {
-                // Folders from before that couldn't come into data files stay as they are.
                 moved = Some(Err(e.to_string()));
-                store = root.and_then(|r| Store::open_alone(r).ok());
+                if !e.is_locked() {
+                    // Folders from before that couldn't come into data files stay as they are.
+                    store = root.and_then(|r| Store::open_alone(r).ok());
+                }
             }
             let session = session(store.clone());
             Opened { store, session: Some(session), moved }

@@ -94,6 +94,27 @@ impl Terms {
         }
         self.cursor = ScanCursor::default();
     }
+
+    /// Resolve all words and phrases synchronously against `reader` (for one-shot agent search).
+    pub(crate) fn resolve_all(reader: &mut Reader, store: &Store, words: &[(Field, String)], phrases: &[(Field, Vec<String>)]) -> Option<Terms> {
+        let mut terms = Terms::default();
+        for (field, word) in words {
+            let mut cursor = ScanCursor::default();
+            let mut bits = Bits::new(reader.len());
+            if reader.scan_prefix(store, *field, word, &mut cursor, &mut bits, usize::MAX).ok()? {
+                terms.bits.push((*field, word.clone(), bits));
+            }
+        }
+        for (field, words) in phrases {
+            if let Some(within) = terms.within(*field, words) {
+                let mut scan = PhraseScan::default();
+                if reader.scan_phrase(store, *field, words, &within, &mut scan, usize::MAX).ok()? {
+                    terms.phrases.push((*field, words.clone(), scan.into_found()));
+                }
+            }
+        }
+        Some(terms)
+    }
 }
 
 /// An account's words looked up lately, the phrases settled, and the index they were of (its

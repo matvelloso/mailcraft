@@ -2718,3 +2718,26 @@ count	occurrences	次
 	Clear semantic index	清除语义索引
 	Memory only	仅在内存中
 	No keyword matches.	没有匹配关键字的结果。
+	Action: {action}	操作：{action}
+	Create draft	创建草稿
+	Delete draft	删除草稿
+	Disable encryption	停用加密
+	Draft reply	撰写回复草稿
+	Encrypt storage	加密存储
+	Encrypted with AES-256-GCM (environment key).	已使用 AES-256-GCM 加密（环境变量密钥）。
+	Encrypted with AES-256-GCM (keychain).	已使用 AES-256-GCM 加密（钥匙串）。
+	Encrypted with AES-256-GCM (locked).	已使用 AES-256-GCM 加密（已锁定）。
+	Encrypted with AES-256-GCM (passphrase).	已使用 AES-256-GCM 加密（密码短语）。
+	Folder: {folder}	文件夹：{folder}
+	Local storage encryption disabled.	已停用本地存储加密。
+	Local storage encryption key rotated.	已轮换本地存储加密密钥。
+	Local storage is now encrypted with AES-256-GCM.	本地存储现已使用 AES-256-GCM 加密。
+	Name: “{name}”	名称：“{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	关闭：本地邮件、日历、联系人和搜索索引以未加密方式存储。
+	Organize messages	整理邮件
+	Rotate key	轮换密钥
+	Send mail	发送邮件
+	Storage encryption	存储加密
+	Storage encryption status	存储加密状态
+	Subject: “{subject}”	主题：“{subject}”
+	Update draft	更新草稿

@@ -29,8 +29,12 @@ pub(super) fn old_store(t: &std::path::Path, kept: &Kept) -> Store {
         let db = redb::Database::create(files.join("old.mailcraft")).unwrap();
         let tx = db.begin_write().unwrap();
         {
-            let mut tables =
-                Tables { files: tx.open_table(super::super::FILES).unwrap(), pieces: tx.open_table(super::super::PIECES).unwrap(), touched: None };
+            let mut tables = Tables {
+                files: tx.open_table(super::super::FILES).unwrap(),
+                pieces: tx.open_table(super::super::PIECES).unwrap(),
+                touched: None,
+                crypto: None,
+            };
             for (k, v) in kept {
                 tables.put_kept(k, v).unwrap();
             }

@@ -139,7 +139,8 @@ fn a_file_that_cant_be_read_is_read_once_off_windows() {
     }
     let began = std::time::Instant::now();
     for _ in 0..20 {
-        assert_eq!(Files::Disk.read(&p).map_err(|e| e.kind()), Err(io::ErrorKind::PermissionDenied));
+        let disk = Files::Disk { root: dir.clone(), crypto: crate::crypto::CryptoSlot::default() };
+        assert_eq!(disk.read(&p).map_err(|e| e.kind()), Err(io::ErrorKind::PermissionDenied));
     }
     // 20 reads tried again for half a second each are 10 s.
     assert!(began.elapsed() < std::time::Duration::from_secs(5), "{:?}", began.elapsed());

@@ -148,7 +148,7 @@ fn an_account_starts_from_an_existing_data_file() {
         asked.get() > 1
     };
     let tmp = t.join("app").join(".import-p5.tmp");
-    let stopped = super::read_data_file(&big, &tmp, &stop, &mut |_| panic!("nothing is read")).unwrap_err();
+    let stopped = super::read_data_file(&big, &tmp, None, &stop, &mut |_| panic!("nothing is read")).unwrap_err();
     assert!(matches!(&stopped, crate::StoreError::Io { source, .. } if source.kind() == std::io::ErrorKind::Interrupted), "{stopped}");
     assert_eq!(asked.get(), 2, "stopped after the first chunk, not at the end of the copy");
     assert!(!tmp.exists(), "the copy part-way is gone");
@@ -212,7 +212,7 @@ fn each_account_is_one_data_file_named_after_it() {
     assert!(kept.exists() && s.data_file("a1").is_none());
     // It still reads (as a file opened from Open & Export).
     let mut keys = Vec::new();
-    super::read_data_file(&kept, &t.join("read.tmp"), &|| false, &mut |batch| {
+    super::read_data_file(&kept, &t.join("read.tmp"), None, &|| false, &mut |batch| {
         keys.extend(batch.into_iter().map(|(k, _)| k));
         Ok(())
     })

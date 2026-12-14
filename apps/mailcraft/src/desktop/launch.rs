@@ -91,15 +91,29 @@ impl Launch {
     /// `moved`; a cache that can't be opened at all, on standard error (MailCraft runs without).
     pub(crate) fn open_store(&self, files: Option<&Path>, moved: &mut Option<Result<PathBuf, String>>) -> Option<Store> {
         let root = self.root.as_ref()?;
+        let key = if self.sample {
+            None
+        } else {
+            match crate::platform::storage_key::resolve(root, self.portable.dir.is_some()) {
+                Ok(k) => k,
+                Err(why) => {
+                    say(&why);
+                    None
+                }
+            }
+        };
         let opened = match files {
             // The folder layout is held alone: a second window on it (where the single-instance
             // check can't keep one out) runs without the cache rather than writing over the
             // first's.
-            Some(f) => Store::packed(root, f).or_else(|e| {
+            Some(f) => Store::packed_with_key(root, f, key.as_ref()).or_else(|e| {
+                if e.is_locked() {
+                    return Err(e);
+                }
                 *moved = Some(Err(e.to_string()));
-                Store::open_alone(root)
+                Store::open_alone_with_key(root, key.as_ref())
             }),
-            None => Store::open_alone(root),
+            None => Store::open_alone_with_key(root, key.as_ref()),
         };
         match opened {
             Ok(s) => Some(s),

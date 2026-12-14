@@ -2713,3 +2713,26 @@ count	occurrences	kez
 	Clear semantic index	Anlamsal dizini temizle
 	Memory only	Yalnızca bellekte
 	No keyword matches.	Anahtar kelimelerle eşleşme yok.
+	Action: {action}	İşlem: {action}
+	Create draft	Taslak oluştur
+	Delete draft	Taslağı sil
+	Disable encryption	Şifrelemeyi devre dışı bırak
+	Draft reply	Yanıt taslağı oluştur
+	Encrypt storage	Depolamayı şifrele
+	Encrypted with AES-256-GCM (environment key).	AES-256-GCM ile şifrelendi (ortam anahtarı).
+	Encrypted with AES-256-GCM (keychain).	AES-256-GCM ile şifrelendi (anahtar zinciri).
+	Encrypted with AES-256-GCM (locked).	AES-256-GCM ile şifrelendi (kilitli).
+	Encrypted with AES-256-GCM (passphrase).	AES-256-GCM ile şifrelendi (parola ifadesi).
+	Folder: {folder}	Klasör: {folder}
+	Local storage encryption disabled.	Yerel depolama şifrelemesi devre dışı bırakıldı.
+	Local storage encryption key rotated.	Yerel depolama şifreleme anahtarı yenilendi.
+	Local storage is now encrypted with AES-256-GCM.	Yerel depolama artık AES-256-GCM ile şifreleniyor.
+	Name: “{name}”	Ad: “{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Kapalı: yerel posta, takvim, kişiler ve arama dizini şifrelenmeden saklanır.
+	Organize messages	İletileri düzenle
+	Rotate key	Anahtarı yenile
+	Send mail	Posta gönder
+	Storage encryption	Depolama şifrelemesi
+	Storage encryption status	Depolama şifreleme durumu
+	Subject: “{subject}”	Konu: “{subject}”
+	Update draft	Taslağı güncelle

@@ -124,16 +124,17 @@ where
 }
 
 /// Whether the file at `key` (its value in `FILES`: whole, or a note) is kept raw: its first bytes
-/// (of its first piece) don't say it's compressed. `None` when it's damaged (no first piece).
+/// (of its first piece) don't say it's compressed or encrypted. `None` when it's damaged (no first piece).
 fn kept_raw<P>(key: &str, v: &[u8], pieces: Option<&P>) -> io::Result<Option<bool>>
 where
     P: ReadableTable<(&'static str, u32), &'static [u8]>,
 {
+    let raw = |b: &[u8]| !b.starts_with(DEFLATED) && !b.starts_with(crate::crypto::ENCRYPTED);
     if pieced_len(v).is_none() {
-        return Ok(Some(!v.starts_with(DEFLATED)));
+        return Ok(Some(raw(v)));
     }
     let Some(pieces) = pieces else { return Ok(None) };
-    Ok(pieces.get((key, 0)).map_err(disk)?.map(|g| !g.value().starts_with(DEFLATED)))
+    Ok(pieces.get((key, 0)).map_err(disk)?.map(|g| raw(g.value())))
 }
 
 /// The next batch after `after` (from the start: `None`): files of at least [`DEFLATE_MIN`] kept
@@ -514,7 +515,8 @@ impl Target for InMemory {
     fn commit(&self, _: Step, f: &mut dyn FnMut(&mut Tables<'_>, &redb::WriteTransaction) -> io::Result<()>) -> io::Result<()> {
         let tx = self.0.begin_write().map_err(disk)?;
         {
-            let mut t = Tables { files: tx.open_table(FILES).map_err(disk)?, pieces: tx.open_table(PIECES).map_err(disk)?, touched: None };
+            let mut t =
+                Tables { files: tx.open_table(FILES).map_err(disk)?, pieces: tx.open_table(PIECES).map_err(disk)?, touched: None, crypto: None };
             f(&mut t, &tx)?;
         }
         tx.commit().map_err(disk)
@@ -578,7 +580,7 @@ fn read_all(db: &Database) -> BTreeMap<String, Option<Vec<u8>>> {
     let Ok(iter) = files.iter() else { return out };
     let keys: Vec<String> = iter.filter_map(|i| i.ok().map(|(k, _)| k.value().to_string())).collect();
     for k in keys {
-        let v = read_file(&tx, &files, &k).ok().flatten();
+        let v = read_file(&tx, &files, &k, None).ok().flatten();
         out.insert(k, v);
     }
     out

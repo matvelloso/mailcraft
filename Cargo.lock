@@ -4655,13 +4655,19 @@ dependencies = [
 name = "mailcraft-cli"
 version = "0.46.0"
 dependencies = [
+ "aes-gcm 0.10.3",
+ "base64 0.22.1",
  "chrono",
  "craft-control",
  "craft-mcp-server",
  "iana-time-zone",
+ "keyring",
  "mailcraft-engine",
  "mailcraft-net",
+ "mailcraft-semantic",
+ "rayon",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -4888,9 +4894,13 @@ dependencies = [
 name = "mailcraft-store"
 version = "0.46.0"
 dependencies = [
+ "aes-gcm 0.10.3",
+ "argon2",
+ "base64 0.22.1",
  "craft-atomic",
  "dirs",
  "flate2",
+ "hkdf 0.12.4",
  "log",
  "mailcraft-model",
  "miniz_oxide 0.9.1",
@@ -4898,7 +4908,9 @@ dependencies = [
  "redb",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]

@@ -165,5 +165,8 @@ pub(super) fn commands() -> Vec<CommandSpec> {
             Ok(serde_json::json!({ "measuring": s.data_files_idle(seconds) }))
         }).leaves_body()
         .params(r#"{"seconds": number (since the user last did anything)} (the window calls it now and then: data files that need it are compacted when MailCraft is left alone)"#),
+        CommandSpec::new("storage.status", "Storage encryption status", "File › Options › Data files", |s, _| {
+            Ok(s.agent_storage_status())
+        }),
     ]
 }

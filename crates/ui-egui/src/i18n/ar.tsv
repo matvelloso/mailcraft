@@ -2717,3 +2717,26 @@ count	occurrences	مرات
 	Clear semantic index	مسح فهرس البحث الدلالي
 	Memory only	في الذاكرة فقط
 	No keyword matches.	لا توجد نتائج مطابقة للكلمات المفتاحية.
+	Action: {action}	الإجراء: {action}
+	Create draft	إنشاء مسودة
+	Delete draft	حذف المسودة
+	Disable encryption	تعطيل التشفير
+	Draft reply	مسودة رد
+	Encrypt storage	تشفير التخزين
+	Encrypted with AES-256-GCM (environment key).	مشفر بـ AES-256-GCM (مفتاح البيئة).
+	Encrypted with AES-256-GCM (keychain).	مشفر بـ AES-256-GCM (سلسلة المفاتيح).
+	Encrypted with AES-256-GCM (locked).	مشفر بـ AES-256-GCM (مقفل).
+	Encrypted with AES-256-GCM (passphrase).	مشفر بـ AES-256-GCM (عبارة مرور).
+	Folder: {folder}	المجلد: {folder}
+	Local storage encryption disabled.	تم تعطيل تشفير التخزين المحلي.
+	Local storage encryption key rotated.	تم تدوير مفتاح تشفير التخزين المحلي.
+	Local storage is now encrypted with AES-256-GCM.	التخزين المحلي مشفر الآن بـ AES-256-GCM.
+	Name: “{name}”	الاسم: «{name}»
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	متوقف: يُخزَّن البريد والتقويم وجهات الاتصال وفهرس البحث محليًا دون تشفير.
+	Organize messages	تنظيم الرسائل
+	Rotate key	تدوير المفتاح
+	Send mail	إرسال بريد
+	Storage encryption	تشفير التخزين
+	Storage encryption status	حالة تشفير التخزين
+	Subject: “{subject}”	الموضوع: «{subject}»
+	Update draft	تحديث المسودة

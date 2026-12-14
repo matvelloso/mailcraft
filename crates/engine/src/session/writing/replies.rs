@@ -79,7 +79,7 @@ impl Session {
     }
 
     /// Answer or forward the message read as `r`, written in a window of its own when `window`.
-    fn reply_to(&mut self, r: Reading, mode: ReplyMode, window: bool) -> CmdResult {
+    pub(super) fn reply_to(&mut self, r: Reading, mode: ReplyMode, window: bool) -> CmdResult {
         // The reply's own copy (the quote's pictures are put in it), the one shown left as it is.
         let mut parsed = Arc::unwrap_or_clone(r.parsed.ok_or_else(|| CmdError::Disabled("the message is still downloading".into()))?);
         // Forwarded, its files go with it: not before they've come.

@@ -296,6 +296,23 @@ pub(crate) fn from_source(raw: &[u8], atoms: &[Atom]) -> Answers {
     Answers { atoms, files: Some(doc.files > 0), truncated: false }
 }
 
+/// Evaluate `atoms` synchronously against an indexed doc's stored text blob.
+pub(crate) fn from_blob(blob: &Blob, atoms: &[Atom], files: Option<bool>, truncated: bool) -> Answers {
+    let body = WholeText::new(&blob.text);
+    let names: Vec<WholeText<'_>> = blob.names.iter().map(|n| WholeText::new(n)).collect();
+    let atoms = atoms
+        .iter()
+        .map(|a| {
+            let found = match a.field() {
+                TextField::Body => a.in_text(&body),
+                TextField::Names => names.iter().any(|n| a.in_text(n)),
+            };
+            (a.clone(), indexed(found, truncated))
+        })
+        .collect();
+    Answers { atoms, files, truncated }
+}
+
 /// A message's text being checked against what a query asks of it, a slice a unit.
 pub(crate) struct Verifying {
     pub(crate) c: Candidate,

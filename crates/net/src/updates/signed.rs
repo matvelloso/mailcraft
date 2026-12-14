@@ -29,8 +29,8 @@ use crate::{NetError, Result};
 /// alone). Two may be listed while one key takes over from another. How the key was made and how
 /// releases are signed with it: `docs/updates.md`.
 pub const KEYS: &[&str] = match option_env!("MAILCRAFT_UPDATE_PUBLIC_KEY") {
-    Some(key) => &[key],
-    None => &[],
+    Some(key) if !key.is_empty() => &[key],
+    _ => &[],
 };
 /// The largest signature file read (minisign's are about 300 bytes).
 pub(super) const MAX_SIG: usize = 4 << 10;

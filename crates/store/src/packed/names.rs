@@ -8,8 +8,9 @@ use super::*;
 
 /// The accounts the data folder lists, by their folder's name ([`crate::safe_segment`]), with
 /// their addresses; none when it lists none or can't be read.
-fn accounts(root: &Path) -> Vec<(String, String)> {
+fn accounts(root: &Path, crypto: &crate::crypto::CryptoSlot) -> Vec<(String, String)> {
     read_settled(&root.join("accounts.json"))
+        .and_then(|b| crypto.read_bytes(crate::crypto::Domain::Root, b))
         .ok()
         .and_then(|b| serde_json::from_slice::<Vec<mailcraft_model::AccountConfig>>(&b).ok())
         .unwrap_or_default()
@@ -20,8 +21,8 @@ fn accounts(root: &Path) -> Vec<(String, String)> {
 
 /// What an account's data file is called, before its extension and any number: its address, as
 /// Outlook names a `.pst` (an opened data file's own name), else the account's folder name.
-pub(super) fn stem(root: &Path, account: &str) -> String {
-    let email = accounts(root).into_iter().find(|(a, _)| a == account).map(|(_, e)| e);
+pub(super) fn stem(root: &Path, account: &str, crypto: &crate::crypto::CryptoSlot) -> String {
+    let email = accounts(root, crypto).into_iter().find(|(a, _)| a == account).map(|(_, e)| e);
     stem_of(email.as_deref(), account)
 }
 
@@ -39,7 +40,7 @@ fn stem_of(email: Option<&str>, account: &str) -> String {
 
 /// The list as kept: none there is an empty one; one that can't be read is an error; a damaged
 /// one is set aside (`.bad`) and made again from the data files there ([`found_again`]).
-pub(super) fn read(root: &Path, dir: &Path) -> Result<BTreeMap<String, String>> {
+pub(super) fn read(root: &Path, dir: &Path, crypto: &crate::crypto::CryptoSlot) -> Result<BTreeMap<String, String>> {
     let path = root.join(NAMES);
     let bytes = match read_settled(&path) {
         Ok(b) => b,
@@ -50,7 +51,7 @@ pub(super) fn read(root: &Path, dir: &Path) -> Result<BTreeMap<String, String>> 
         return Ok(names);
     }
     let _ = fs::rename(&path, path.with_extension("json.bad"));
-    let names = found_again(root, dir);
+    let names = found_again(root, dir, crypto);
     log::warn!("{}: damaged, set aside; {} accounts' data files found again", path.display(), names.len());
     save(root, &names);
     Ok(names)
@@ -67,8 +68,8 @@ const FILES_MAX: usize = 4096;
 /// which was which, so neither is taken for the other's (each account read the other's mail,
 /// by the order the accounts are listed in). An account left without one starts a new file;
 /// the old ones stay where they are.
-fn found_again(root: &Path, dir: &Path) -> BTreeMap<String, String> {
-    let accounts = accounts(root);
+fn found_again(root: &Path, dir: &Path, crypto: &crate::crypto::CryptoSlot) -> BTreeMap<String, String> {
+    let accounts = accounts(root, crypto);
     let me = owner::read_folder_id(root).ok().flatten();
     // What each data file in the folder says, by its name.
     let mut says: BTreeMap<String, Option<String>> = BTreeMap::new();

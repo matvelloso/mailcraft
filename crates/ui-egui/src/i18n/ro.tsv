@@ -2712,3 +2712,26 @@ count	occurrences	apariții
 	Clear semantic index	Șterge indexul semantic
 	Memory only	Doar în memorie
 	No keyword matches.	Nicio potrivire pentru cuvintele-cheie.
+	Action: {action}	Acțiune: {action}
+	Create draft	Creează ciornă
+	Delete draft	Șterge ciorna
+	Disable encryption	Dezactivează criptarea
+	Draft reply	Creează ciornă de răspuns
+	Encrypt storage	Criptează stocarea
+	Encrypted with AES-256-GCM (environment key).	Criptat cu AES-256-GCM (cheie de mediu).
+	Encrypted with AES-256-GCM (keychain).	Criptat cu AES-256-GCM (portchei).
+	Encrypted with AES-256-GCM (locked).	Criptat cu AES-256-GCM (blocat).
+	Encrypted with AES-256-GCM (passphrase).	Criptat cu AES-256-GCM (frază de acces).
+	Folder: {folder}	Dosar: {folder}
+	Local storage encryption disabled.	Criptarea stocării locale a fost dezactivată.
+	Local storage encryption key rotated.	Cheia de criptare a stocării locale a fost rotită.
+	Local storage is now encrypted with AES-256-GCM.	Stocarea locală este acum criptată cu AES-256-GCM.
+	Name: “{name}”	Nume: „{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Oprit: e-mailurile, calendarul, contactele și indexul de căutare locale sunt stocate necriptat.
+	Organize messages	Organizează mesajele
+	Rotate key	Rotește cheia
+	Send mail	Trimite mesaj
+	Storage encryption	Criptarea stocării
+	Storage encryption status	Starea criptării stocării
+	Subject: “{subject}”	Subiect: „{subject}”
+	Update draft	Actualizează ciorna

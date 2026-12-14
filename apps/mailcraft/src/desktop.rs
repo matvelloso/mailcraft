@@ -348,6 +348,38 @@ impl Services for Desktop {
     fn tend_background(&mut self) {
         self.lanes.tend();
     }
+    fn encrypt_storage(&mut self, store: &Store) -> Result<mailcraft_engine::store::MigrationReport, String> {
+        let key = mailcraft_engine::store::StorageKey::generate();
+        let portable = self.portable;
+        let (_, report) = store
+            .enable_encryption_with(&key, mailcraft_engine::store::EncryptionMode::Keychain, None, |key_id| {
+                crate::platform::storage_key::save_keychain(portable, key_id, &key)
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(report)
+    }
+    fn rekey_storage(&mut self, store: &Store) -> Result<mailcraft_engine::store::MigrationReport, String> {
+        let old_id = store.encryption_status().key_id;
+        let new_key = mailcraft_engine::store::StorageKey::generate();
+        let portable = self.portable;
+        let (_, report) = store
+            .rekey_encryption_with(&new_key, mailcraft_engine::store::EncryptionMode::Keychain, None, |key_id| {
+                crate::platform::storage_key::save_keychain(portable, key_id, &new_key)
+            })
+            .map_err(|e| e.to_string())?;
+        if let Some(old) = old_id {
+            crate::platform::storage_key::delete_keychain(portable, &old);
+        }
+        Ok(report)
+    }
+    fn disable_storage_encryption(&mut self, store: &Store) -> Result<mailcraft_engine::store::MigrationReport, String> {
+        let old_id = store.encryption_status().key_id;
+        let (_, report) = store.disable_encryption().map_err(|e| e.to_string())?;
+        if let Some(old) = old_id {
+            crate::platform::storage_key::delete_keychain(self.portable, &old);
+        }
+        Ok(report)
+    }
     fn pick_folder(&mut self) -> Option<PathBuf> {
         let folder = Self::modal(|| self.dialog(&words("Save attachments to")).pick_folder());
         self.used(folder, true)

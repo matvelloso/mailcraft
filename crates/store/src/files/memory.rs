@@ -7,7 +7,7 @@ use super::*;
 impl Store {
     /// A cache kept in memory only (clones share it).
     pub fn memory() -> Store {
-        Store::with(PathBuf::from("memory"), Files::Memory(Arc::default(), Arc::default()), None)
+        Store::with(PathBuf::from("memory"), Files::Memory(Arc::default(), Arc::default()), crypto::CryptoSlot::default(), None)
     }
 
     /// A memory cache whose files can be made to fail ([`Store::fail`]), for tests of what a
@@ -20,7 +20,7 @@ impl Store {
             writes: Mutex::default(),
             watch: Mutex::default(),
         };
-        Store::with(PathBuf::from("memory"), Files::Failing(Arc::new(faults)), None)
+        Store::with(PathBuf::from("memory"), Files::Failing(Arc::new(faults)), crypto::CryptoSlot::default(), None)
     }
 
     /// From now on, a [`Store::failing`] cache fails to read the files whose path ends with

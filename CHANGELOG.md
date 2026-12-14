@@ -10,10 +10,12 @@ on GitHub.
 
 ## Unreleased
 
-- Added [fork releases](docs/fork-releases.md) with per-user installers, exact pins, signed stable and preview updates, rollback and an optional verified model download.
+- Added one-line latest-release installers ([`install-latest.sh`](packaging/fork/install-latest.sh) for macOS/Linux and [`install-latest.ps1`](packaging/fork/install-latest.ps1) for Windows) and [fork releases](docs/fork-releases.md) bundling both `mailcraft` and `mailcraft-cli`, with SHA-256 verification, optional Minisign signing, automatic updates from `matvelloso/mailcraft`, and one-step rollback.
 - Updated the desktop layout with a blue accent, revised ribbon, message list and reading pane.
 
 - Desktop builds with the optional `semantic` feature can [find related mail by meaning](docs/semantic-search.md#phase-2-desktop-pilot) on this computer, alongside the usual keyword results. Toggle **Semantic search** directly in the mail search box.
+- Added optional **AES-256-GCM encrypted local storage** (with HKDF-SHA256 domain separation and Argon2id passphrase derivation) protecting `.mailcraft` data files, mail bodies, folder lists, calendars, contacts, tasks, notes, drafts, Outbox, search indexes, and sensitive root documents. Manage in **File › Options › Data files** or via `mailcraft-cli storage status|encrypt|rekey|decrypt`.
+- Upgraded the [MCP server](docs/mcp.md) (`mailcraft-cli mcp`) to 60 tools covering indexed keyword + offline Multilingual E5 Small semantic/hybrid search across mail, events, tasks, and notes (`semantic_search` and `search_mail`), conversation threads, attachment previews, atomic drafts and sending, cross-folder mail organization, folders, calendar/free-time/invitations/reminders, filters/rules/search folders/categories/junk lists/vacation replies, tasks, contacts, notes, and encrypted storage status.
 
 ## 0.46.0
 

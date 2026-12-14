@@ -318,6 +318,34 @@ pub(super) fn data_files(s: &Session, st: &UiState, ui: &mut Ui, acts: &mut Vec<
                 cmd: "dataFile.compactOnClose",
             };
             switch_row(s, ui, &t, false, compact, acts);
+            if let Some(store) = s.store.as_ref().filter(|st| !st.is_memory()) {
+                let enc = store.encryption_status();
+                let about = if !enc.enabled {
+                    tl!("Off: local mail, calendar, contacts and search index are stored unencrypted.")
+                } else if !enc.unlocked {
+                    tl!("Encrypted with AES-256-GCM (locked).")
+                } else {
+                    match enc.mode {
+                        Some(mailcraft_engine::store::EncryptionMode::Passphrase) => tl!("Encrypted with AES-256-GCM (passphrase)."),
+                        Some(mailcraft_engine::store::EncryptionMode::Env) => tl!("Encrypted with AES-256-GCM (environment key)."),
+                        _ => tl!("Encrypted with AES-256-GCM (keychain)."),
+                    }
+                };
+                setting(ui, &t, false, tl!("Storage encryption"), Some(about), |ui| {
+                    if !enc.enabled {
+                        if ui.button(tl!("Encrypt storage")).clicked() {
+                            acts.push(Action::EncryptStorage);
+                        }
+                    } else if enc.unlocked {
+                        if ui.button(tl!("Rotate key")).clicked() {
+                            acts.push(Action::RekeyStorage);
+                        }
+                        if ui.button(tl!("Disable encryption")).clicked() {
+                            acts.push(Action::DisableStorageEncryption);
+                        }
+                    }
+                });
+            }
             if !*movable && st.pending_move.is_none() {
                 let why = if s.portable {
                     tl!("Portable: everything is kept in MailCraftData beside MailCraft, and passwords only until it closes.")

@@ -25,6 +25,9 @@ pub(super) fn commands() -> Vec<CommandSpec> {
         CommandSpec::new("list.rowAction", "A message's own button in the list", "Message list › row", row_action)
             .params(r#"{"key": string, "action": "delete"|"archive"|"flag"|"read"|"pin", "permanent"?: bool (with delete: for good)} (that message alone, what's selected and open kept)"#)
             .asks_when(row_deletes_for_good),
+        CommandSpec::new("mail.organize", "Organize messages", "Home", mail_organize)
+            .params(r#"{"keys": [string], "action": "markRead"|"markUnread"|"flag"|"unflag"|"pin"|"unpin"|"archive"|"delete"|"junk"|"notJunk"|"move"|"copy"|"categorize"|"snooze"|"unsnooze", "permanent"?: bool, "folder"?: string, "targetAccount"?: string, "category"?: string, "keyword"?: string, "on"?: bool, "due"?: string, "reminder"?: string, "complete"?: bool, "preset"?: string, "at"?: string, "until"?: number, "always"?: bool}"#)
+            .asks_when(organize_deletes_for_good),
         CommandSpec::new("mail.archive", "Archive", "Home › Delete", |s, _| s.move_selection(MoveTarget::Role(FolderRole::Archive)))
             .key("Backspace")
             .on_selection(has_selection),
@@ -196,6 +199,24 @@ pub(super) fn commands() -> Vec<CommandSpec> {
         .params(
             r#"{"rule": {"name": string, "conditions": [{"if": "from"|"to"|"subject"|"anyText", "value": string} | {"if": "hasAttachment"|"bulk"}], "matchAll"?: bool, "actions": [{"do": "moveTo", "value": folder} | {"do": "moveToAccount", "value": {"account": string, "folder": string}} (another account's folder) | {"do": "moveToRole", "value": "archive"|…} | {"do": "categorize", "value": name} | {"do": "markRead"|"flag"|"pin"|"delete"}], "account"?: string, "stop"?: bool, "enabled"?: bool, "sent"?: bool (on mail you send, as its copy reaches Sent, not mail arriving)}}"#,
         ),
+        CommandSpec::new("rules.update", "Edit rule", "Home › Rules", |s, v| {
+            let i = p::u64(v, "index").and_then(|i| usize::try_from(i).ok()).ok_or_else(|| CmdError::Params("`index` is required".into()))?;
+            if i >= s.rules.len() {
+                return Err(CmdError::Params(format!("no rule {i}")));
+            }
+            let mut rules = s.rules.clone();
+            if let Some(raw) = v.get("rule") {
+                rules[i] = serde_json::from_value(raw.clone()).map_err(|e| CmdError::Params(format!("rule: {e}")))?;
+            }
+            if let Some(enabled) = p::bool(v, "enabled") {
+                rules[i].enabled = enabled;
+            }
+            if v.get("rule").is_none() && v.get("enabled").is_none() {
+                return Err(CmdError::Params("provide `rule` and/or `enabled`".into()));
+            }
+            s.set_rules(rules)
+        })
+        .params(r#"{"index": number, "rule"?: Rule (see rules.add), "enabled"?: bool}"#),
         CommandSpec::new("rules.delete", "Delete rule", "Home › Rules", |s, v| {
             let i = p::u64(v, "index").and_then(|i| usize::try_from(i).ok()).ok_or_else(|| CmdError::Params("`index` is required".into()))?;
             if i >= s.rules.len() {
@@ -335,6 +356,119 @@ fn deletes_for_good(s: &Session, v: &Value) -> bool {
 /// [`deletes_for_good`] decides.
 fn row_deletes_for_good(s: &Session, v: &Value) -> bool {
     p::str(v, "action") == Some("delete") && deletes_for_good(s, &json!({"keys": [v.get("key").cloned().unwrap_or(Value::Null)]}))
+}
+
+/// Whether `mail.organize` with `v` deletes messages permanently (either `permanent: true`,
+/// a target message is already in Trash, or its account has no Trash folder).
+fn organize_deletes_for_good(s: &Session, v: &Value) -> bool {
+    if p::str(v, "action") != Some("delete") {
+        return false;
+    }
+    if p::bool(v, "permanent").unwrap_or(false) {
+        return true;
+    }
+    v.get("keys").and_then(Value::as_array).is_some_and(|ks| {
+        ks.iter().filter_map(Value::as_str).filter_map(mailcraft_model::MessageKey::from_id).any(|k| {
+            match s.account(&k.account).and_then(|a| a.folder(FolderRole::Trash)) {
+                Some(t) => t.path == k.folder,
+                None => true,
+            }
+        })
+    })
+}
+
+/// Organize arbitrary messages by key across any folder without disturbing the active view,
+/// selection, or reading pane.
+fn mail_organize(s: &mut Session, v: &Value) -> CmdResult {
+    let raw_keys = v.get("keys").and_then(Value::as_array).ok_or_else(|| CmdError::Params("`keys` (list of message keys) is required".into()))?;
+    if raw_keys.is_empty() {
+        return Err(CmdError::Params("`keys` must not be empty".into()));
+    }
+    if raw_keys.len() > 1_000 {
+        return Err(CmdError::Params("at most 1000 messages can be organized in one call".into()));
+    }
+    let mut keys = Vec::with_capacity(raw_keys.len());
+    for raw in raw_keys {
+        let id = raw.as_str().ok_or_else(|| CmdError::Params("each entry in `keys` must be a string".into()))?;
+        let key = mailcraft_model::MessageKey::from_id(id).ok_or_else(|| CmdError::Params(format!("`{id}` isn't a message key")))?;
+        keys.push(key);
+    }
+    let action = p::req_str(v, "action")?;
+    match action {
+        "markRead" => s.with_target_keys(&keys, false, |s| s.flag_selection(Flag::Seen, Some(true))),
+        "markUnread" => s.with_target_keys(&keys, false, |s| s.flag_selection(Flag::Seen, Some(false))),
+        "flag" => {
+            let mut fv = serde_json::Map::new();
+            fv.insert("on".into(), json!(true));
+            for k in ["due", "reminder", "complete"] {
+                if let Some(val) = v.get(k)
+                    && !val.is_null()
+                {
+                    fv.insert(k.into(), val.clone());
+                }
+            }
+            let fv = Value::Object(fv);
+            s.with_target_keys(&keys, false, |s| flag(s, &fv))
+        }
+        "unflag" => s.with_target_keys(&keys, false, |s| s.flag_selection(Flag::Flagged, Some(false))),
+        "pin" => s.with_target_keys(&keys, false, |s| s.pin_selection(Some(true))),
+        "unpin" => s.with_target_keys(&keys, false, |s| s.pin_selection(Some(false))),
+        "archive" => s.with_target_keys(&keys, true, |s| s.move_selection(MoveTarget::Role(FolderRole::Archive))),
+        "junk" => s.with_target_keys(&keys, true, |s| s.move_selection(MoveTarget::Role(FolderRole::Junk))),
+        "notJunk" => {
+            if p::bool(v, "always").unwrap_or(false) {
+                s.with_target_keys(&keys, false, |s| {
+                    s.junk_list_selection(JunkList::Safe, false)?;
+                    Ok(json!({"trusted": true}))
+                })
+            } else {
+                s.with_target_keys(&keys, true, |s| s.move_selection(MoveTarget::Role(FolderRole::Inbox)))
+            }
+        }
+        "delete" => {
+            let permanent = p::bool(v, "permanent").unwrap_or(false);
+            if permanent {
+                return s.with_target_keys(&keys, true, Session::expunge_selection);
+            }
+            let (expunge, to_trash): (Vec<_>, Vec<_>) =
+                keys.into_iter().partition(|k| s.account(&k.account).and_then(|a| a.folder(FolderRole::Trash)).is_none_or(|t| t.path == k.folder));
+            match (expunge.is_empty(), to_trash.is_empty()) {
+                (true, false) => s.with_target_keys(&to_trash, true, |s| s.move_selection(MoveTarget::Role(FolderRole::Trash))),
+                (false, true) => s.with_target_keys(&expunge, true, Session::expunge_selection),
+                (false, false) => {
+                    let r1 = s.with_target_keys(&expunge, true, Session::expunge_selection)?;
+                    let r2 = s.with_target_keys(&to_trash, true, |s| s.move_selection(MoveTarget::Role(FolderRole::Trash)))?;
+                    Ok(json!({ "deleted": r1["deleted"], "movedToTrash": r2["moved"] }))
+                }
+                (true, true) => Err(CmdError::Params("`keys` must not be empty".into())),
+            }
+        }
+        "move" => {
+            let folder = p::req_str(v, "folder")?;
+            let mut mv = json!({ "folder": folder });
+            if let Some(a) = p::str(v, "targetAccount").or_else(|| p::str(v, "account")) {
+                mv["account"] = json!(a);
+            }
+            s.with_target_keys(&keys, true, |s| move_to(s, &mv))
+        }
+        "copy" => {
+            let folder = p::req_str(v, "folder")?;
+            let mut cv = json!({ "folder": folder });
+            if let Some(a) = p::str(v, "targetAccount").or_else(|| p::str(v, "account")) {
+                cv["account"] = json!(a);
+            }
+            s.with_target_keys(&keys, false, |s| copy_to(s, &cv))
+        }
+        "categorize" => {
+            let cat = p::str(v, "category");
+            let kw = p::str(v, "keyword");
+            let on = Some(p::bool(v, "on").unwrap_or(true));
+            s.with_target_keys(&keys, false, |s| s.categorize_selection(cat, kw, on))
+        }
+        "snooze" => s.with_target_keys(&keys, true, |s| snooze(s, v)),
+        "unsnooze" => s.with_target_keys(&keys, true, Session::unsnooze_selection),
+        other => Err(CmdError::Params(format!("unknown action `{other}`"))),
+    }
 }
 
 fn delete_selection(s: &mut Session, v: &Value) -> CmdResult {

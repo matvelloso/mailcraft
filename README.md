@@ -2,9 +2,9 @@
 
 This is an independent fork of [ZIDAN44/mailcraft](https://github.com/ZIDAN44/mailcraft), created by **Zinadin Zidan and the MailCraft contributors**. They built the Rust mail engine, account sync, offline storage, calendar and desktop interface that make this fork possible. The [original project](https://mailcraft.dev) maintains its own downloads, roadmap and support channels.
 
-This fork focuses on an Outlook-style desktop layout, private multilingual search and a simpler way to install a specific build on Windows, macOS or Linux.
+This fork focuses on an Outlook-style desktop layout, private multilingual semantic search, AES-256-GCM encrypted local storage, a full-capability MCP server for AI assistants, one-line installation across macOS, Linux and Windows, and built-in automatic updates from this repository.
 
-[Try the sample inbox](#try-the-sample-inbox) · [Install a release](#install-a-release) · [How semantic search works](docs/semantic-search.md) · [Release guide](docs/fork-releases.md)
+[Install](#install) · [Auto-updates](#automatic-updates) · [Encrypted local storage](#encrypted-local-storage) · [Full-capability MCP server](#full-capability-mcp-server) · [Try the sample inbox](#try-the-sample-inbox) · [How semantic search works](docs/semantic-search.md) · [MCP reference](docs/mcp.md) · [Release guide](docs/fork-releases.md)
 
 ![The redesigned MailCraft inbox with its blue header, ribbon, folder pane and reading pane](docs/images/fork-inbox.png)
 
@@ -24,23 +24,91 @@ Try *permission to start printing the festival artwork* in the sample Inbox. The
 
 - The ranked section combines keyword and vector matches. Regular search stays available during indexing and when the model is unavailable.
 - The pilot searches up to 5,000 locally available messages in one account per request. Filters, quoted searches and **All mailboxes** use keyword search. Calendar events and attachment contents are planned.
-- Cached vectors are encrypted using a per-account key in the OS credential store. The sample inbox and machines without a usable credential store use memory only. **Clear semantic index** in the scope menu clears cached vectors for that account. The shared model remains installed.
+- Cached vectors are encrypted using a per-account key in the OS credential store (or using the local storage encryption key when storage encryption is active). The sample inbox and machines without a usable key use memory only. **Clear semantic index** in the scope menu clears cached vectors for that account. The shared model remains installed.
 
-### Install a release
+### Encrypted local storage
 
-**The first fork release is pending.** Until it is published, use the [source instructions](#try-the-sample-inbox). Upstream downloads do not include these changes.
+MailCraft can encrypt its local on-disk data at rest using **AES-256-GCM** with **HKDF-SHA256** domain separation (distinct derived keys for `.mailcraft` data files, root metadata documents, semantic vector caches, and key-verification checks) and **Argon2id** key derivation for passphrase mode.
 
-1. Open [fork releases](https://github.com/matvelloso/mailcraft/releases) and choose an application version, or open the [latest stable release](https://github.com/matvelloso/mailcraft/releases/latest).
-2. Quit MailCraft. Copy the single command for your platform from the release notes into Terminal on macOS or Linux, or PowerShell on Windows.
-3. The command verifies the installer against its release-specific SHA-256. The installer detects your platform, verifies the archive, installs it for your user and starts MailCraft. No GitHub account, Git, Rust, package manager or administrator access is required. Linux needs standard shell utilities, curl, tar and SHA-256 support.
+- **What is encrypted:** per-account `.mailcraft` data files (message bodies, folder lists, calendars, contacts, tasks, notes, drafts, Outbox, and the local full-text search index), plain-file account stores, and sensitive root documents (`accounts.json`, `rules.json`, `snoozes.json`, `pending-marks.json`, `reply-watches.json`, `draft-follow-ups.json`, `templates.json`, `unsent.json`, `imports.json`). Enabling or rotating encryption rewrites packed `.mailcraft` databases via crash-safe copy-and-swap so no plaintext pages remain in freelist space.
+- **Key modes:**
+  - `keychain` *(default)* — generates a 256-bit random master key stored in the OS credential store (`MailCraft.Storage.v1`).
+  - `passphrase` — derives the 256-bit key with Argon2id from `MAILCRAFT_STORAGE_PASSPHRASE` (or interactive prompt in the CLI).
+  - `env` — reads a 256-bit key (hex or base64) from `MAILCRAFT_STORAGE_KEY`.
+- **Safe lock behavior:** if a profile is encrypted and no valid key is available, MailCraft and `mailcraft-cli` refuse to open it as locked and never overwrite, repair, or quarantine encrypted data files.
+- **Manage in UI or CLI:** toggle encryption, rotate the key, or decrypt in **File › Options › Data files**, or use the CLI:
 
-| Platform | CPUs | Installation location |
-| --- | --- | --- |
-| macOS | Apple silicon and Intel, universal app | `~/Applications/MailCraft.app` |
-| Windows | x64 and ARM64 | `%LOCALAPPDATA%\Programs\MailCraft` |
-| Linux | x86-64 and ARM64 | `~/.local/opt/mailcraft` |
+```sh
+mailcraft-cli storage status
+mailcraft-cli storage encrypt --mode keychain     # or passphrase / env
+mailcraft-cli storage rekey
+mailcraft-cli storage decrypt
+```
 
-The default command **pins that version**. To opt into signed updates, change its final `pinned` argument to `stable` on a stable release, or `preview` to follow previews and stable releases. Run the command with `rollback` to restore the previous app and pin it. Rollback does not restore older mailbox data. Back up your profile before testing an older build. This fork can use the same profile as upstream, so avoid running both against the same data.
+### Full-capability MCP server
+
+`mailcraft-cli mcp` exposes **60 Model Context Protocol tools** covering MailCraft's full local-first feature set — working seamlessly with encrypted local storage (unlocked via keychain, `MAILCRAFT_STORAGE_KEY`, or `MAILCRAFT_STORAGE_PASSPHRASE`):
+
+- **Search (keyword, semantic & hybrid):** `search_mail` uses each account's local full-text search index (and supports `mode: "keyword" | "semantic" | "hybrid"`), while `semantic_search` runs offline Multilingual E5 Small embeddings + Reciprocal Rank Fusion across **mail, calendar events, tasks, and notes**, including combined structured mail filters (`filter`, e.g. `from:ana has:attachment`). Semantic search works both when MailCraft is open (running off the UI thread via `agents.semantic`) and when closed (`mailcraft-cli` built with `--features semantic`).
+- **Mail, threads, attachments, drafts & sending:** `list_accounts`, `list_messages`, `read_message`, `read_thread`, `preview_attachment`, `list_drafts`, `list_outbox`, `create_draft`, `reply_draft`, `update_draft`, `delete_draft`, `send_mail`, `organize_messages`, and `manage_folder` — atomic draft and organization tools never clobber what the user is currently reading or composing.
+- **Calendar, free time, RSVPs & reminders:** `list_calendars`, `list_events`, `search_events`, `find_free_time`, `list_reminders`, `create_event`, `update_event`, `delete_event`, `respond_to_invite`, and `manage_reminder`.
+- **Filters, rules, search folders, categories, junk & auto-replies:** `list_rules`, `create_rule`, `update_rule`, `delete_rule`, `run_rules`, `list_search_folders`, `manage_search_folder`, `list_categories`, `manage_category`, `list_junk_lists`, `update_junk_list`, `get_vacation`, and `set_vacation`.
+- **Tasks, contacts, notes & storage:** `list_tasks`, `list_task_lists`, `create_task`, `update_task`, `complete_task`, `delete_task`, `find_people`, `list_contacts`, `create_contact`, `update_contact`, `delete_contact`, `everything_with`, `list_notes`, `create_note`, `update_note`, `delete_note`, and `storage_status`, alongside `list_commands`, `execute_command`, `inspect`, and `screenshot`.
+- **Consent & privacy guarantees:** read-only tools and semantic search change nothing (messages stay unread) and work whether MailCraft is open or closed. All mutating tools require MailCraft to be open with **File › Options › AI agents** enabled and prompt for explicit approval in the window (sending mail, RSVPs, and permanent deletions always ask). Accounts hidden from AI agents are excluded from all reads, semantic search, and actions.
+
+```sh
+cargo run --locked -p mailcraft-cli --features semantic -- mcp
+```
+
+See the complete tool catalog and client configuration examples in [docs/mcp.md](docs/mcp.md).
+
+## Install
+
+Each one-line command fetches the latest release from [`matvelloso/mailcraft`](https://github.com/matvelloso/mailcraft/releases), verifies its SHA-256 checksum against the release's `SHA256SUMS.txt`, installs both **MailCraft** and **`mailcraft-cli`** (with offline semantic search and the 60-tool MCP server) for your user without administrator privileges, and enables automatic updates.
+
+### macOS (Apple Silicon & Intel)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.sh | sh
+```
+
+### Linux (x86-64 & ARM64)
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.sh | sh
+```
+
+### Windows (PowerShell, x64 & ARM64)
+
+```powershell
+irm https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.ps1 | iex
+```
+
+| Platform | CPUs | Application location | CLI location |
+| --- | --- | --- | --- |
+| macOS | Apple Silicon & Intel (universal) | `~/Applications/MailCraft.app` | `~/.local/bin/mailcraft-cli` |
+| Linux | x86-64 & ARM64 | `~/.local/opt/mailcraft` | `~/.local/bin/mailcraft-cli` |
+| Windows | x64 & ARM64 | `%LOCALAPPDATA%\Programs\MailCraft` | `%LOCALAPPDATA%\Programs\MailCraft\mailcraft-cli.exe` |
+
+**Optional channels, specific versions, and rollback:**
+
+- **Follow preview releases** (includes stable and preview builds):
+  - macOS / Linux: `curl -fsSL https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.sh | sh -s -- preview`
+  - Windows: `$env:MAILCRAFT_CHANNEL='preview'; irm https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.ps1 | iex`
+- **Pin without automatic updates:** pass `pinned` (or a specific tag such as `v0.47.0`). Each release page also includes a release-pinned command embedding that release's exact installer checksum.
+- **Roll back one version** (restores the previous installation kept in `.mailcraft-previous` and pins it):
+  - macOS / Linux: `curl -fsSL https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.sh | sh -s -- rollback`
+  - Windows: `$env:MAILCRAFT_CHANNEL='rollback'; irm https://raw.githubusercontent.com/matvelloso/mailcraft/main/packaging/fork/install-latest.ps1 | iex`
+
+Rollback only swaps the application binaries; your mailbox data and settings live separately. Back up your profile before testing an older build, and avoid running upstream MailCraft and this fork against the same data directory simultaneously.
+
+### Automatic updates
+
+Builds installed from `matvelloso/mailcraft` automatically check this repository's GitHub Releases (`https://api.github.com/repos/matvelloso/mailcraft/releases`) shortly after startup and about once an hour (using `ETag` conditional requests):
+
+- **Verified downloads:** every update is downloaded resumably into `<data>/updates` and verified by SHA-256 before staging (and verified against the release's Minisign signature `SHA256SUMS.txt.minisig` whenever the build carries `MAILCRAFT_UPDATE_PUBLIC_KEY`).
+- **Safe atomic swaps:** once ready, MailCraft shows a banner with **Restart now** and **Later**, or installs automatically when you close MailCraft, keeping the previous copy in `.mailcraft-previous` for one-step rollback.
+- **Manual checks & opt-out:** check immediately in **File › About › Check for updates** (and click **Download** to stage in-place), change update behavior in **File › Options › General › Update MailCraft by itself** (`Yes`, `Releases only`, or `No`), pin via the installer, or set `MAILCRAFT_NO_AUTO_UPDATE=1` for a single run.
 
 ## Try the sample inbox
 
@@ -67,11 +135,11 @@ For an offline installation, use the [verified bundle instructions](tools/semant
 - **Works offline:** every folder is kept on disk and synced in the background. Changes you make offline go to the server when you reconnect.
 - **Reading and writing:** conversations, formatted HTML, picture thumbnails, rich-text replies, signatures, drafts, an Outbox, **Print** and **Save as PDF**.
 - **Organising:** archive, flag, pin, snooze, categories, Focused and Other, rules, and Undo.
-- **Search:** works offline, with `from:`, `subject:`, `has:attachment`, `is:unread` and more.
+- **Search:** works offline, with `from:`, `subject:`, `has:attachment`, `is:unread` and more, plus optional offline Multilingual E5 Small semantic and hybrid search in the desktop app and over MCP.
 - **Calendar and people:** day, week and month views, meeting invitations, tasks, a To-Do Bar beside the mail, an address book, and CalDAV/CardDAV, with a mail account or on their own, from any such server (Nextcloud, Baïkal, SOGo, Radicale and others).
-- **Private and secure:** Mail connections use TLS. Model downloads and release checks contact GitHub. Passwords stay in the system keychain. Remote pictures load only when you ask. S/MIME and OpenPGP sign and encrypt, and the message you're writing says whether everyone in it can receive it encrypted.
+- **Private and secure:** Mail connections use TLS. Optional AES-256-GCM local storage encryption protects mail, calendar, contacts, tasks, notes, drafts, Outbox, and search indexes on disk. Model downloads and release checks contact GitHub. Passwords and storage keys stay in the system keychain. Remote pictures load only when you ask. S/MIME and OpenPGP sign and encrypt, and the message you're writing says whether everyone in it can receive it encrypted.
 - **Everywhere:** Windows, macOS, Linux and the browser (JMAP accounts only), in 19 interface languages.
-- **Scriptable:** every action is a command with an id. The ribbon, shortcuts, the CLI and `--cmd` all run the same commands.
+- **Scriptable & AI-ready:** every action is a command with an id. The ribbon, shortcuts, the CLI (`storage`, `run`, `mcp`), `--cmd`, and the 60-tool MCP server all use the same engine.
 
 ## Uninstall
 
@@ -80,9 +148,11 @@ Quit MailCraft and remove the application at the path in the table. Remove the a
 ## Build and run
 
 ```bash
-cargo run --release -p mailcraft -- --sample   # local sample mailbox; drop --sample to add an account
-cargo run -p mailcraft-cli -- commands         # CLI: add, sync, list, read, search, send, run
-cd apps/mailcraft-web && trunk serve           # browser: http://127.0.0.1:8774/?sample
+cargo run --release -p mailcraft --features semantic -- --sample   # local sample mailbox; drop --sample to add an account
+cargo run -p mailcraft-cli --features semantic -- mcp              # MCP server with offline semantic search
+cargo run -p mailcraft-cli -- storage status                       # inspect / encrypt / rekey / decrypt local storage
+cargo run -p mailcraft-cli -- commands                             # CLI: add, sync, list, read, search, send, storage, run, mcp
+cd apps/mailcraft-web && trunk serve                               # browser: http://127.0.0.1:8774/?sample
 ```
 
 - English spelling uses the SCOWL dictionaries from [storytold/craft-i18n](https://github.com/storytold/craft-i18n),

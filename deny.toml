@@ -67,6 +67,18 @@ ignore = [
     # MailCraft uses them for the IANA zones (`model::dates::zone`) and the clock's local offset.
     { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; required by the Craft apps' Rust house rules" },
     { id = "RUSTSEC-2026-0555", reason = "chrono-tz unmaintained; goes with chrono until the house rules name a successor" },
+    # zip 7.4.0 is pulled in only transitively by candle-core 0.9.2 (for optional NumPy .npz and
+    # PyTorch pickle loaders) under the optional `semantic` feature (`mailcraft-semantic`).
+    # MailCraft's own crates use zip 9.9.0, and `mailcraft-semantic` loads only SHA-256-verified
+    # safetensors files — it never invokes candle-core's zip/npz/pickle readers or ZipArchive::extract.
+    { id = "RUSTSEC-2026-0367", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never ZipArchive::extract" },
+    { id = "RUSTSEC-2026-0368", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never ZipArchive::extract" },
+    { id = "RUSTSEC-2026-0369", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never ZipArchive::extract" },
+    { id = "RUSTSEC-2026-0429", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never ZipArchive::extract" },
+    { id = "RUSTSEC-2026-0545", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never encrypted zip entries" },
+    { id = "RUSTSEC-2026-0546", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never ZipArchive::extract" },
+    { id = "RUSTSEC-2026-0547", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never legacy zip codecs" },
+    { id = "RUSTSEC-2026-0548", reason = "zip 7.4.0 under candle-core only; mailcraft-semantic loads safetensors, never ZipStreamReader" },
 ]
 
 # Licences (see AGENTS.md, clean room): only the permissive ones below pass. Copyleft licences

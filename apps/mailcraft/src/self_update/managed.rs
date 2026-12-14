@@ -32,18 +32,44 @@ pub(super) fn step(file: &Path, digest: &str, track: &str) -> String {
     use super::install::{ps_quote, sh_quote};
     if cfg!(windows) {
         let script = include_str!("../../../../packaging/fork/install.ps1");
-        format!("& {{\n{script}\n}} {} {} {}", ps_quote(track), ps_quote(&file.to_string_lossy()), ps_quote(digest))
+        let f = ps_quote(&file.to_string_lossy());
+        format!(
+            "$ok = $false; try {{ & {{\n{script}\n}} {} {f} {}; $ok = $true }} catch {{ Write-Output $_ }}; \
+             if ($ok) {{ Remove-Item -LiteralPath {f} -ErrorAction SilentlyContinue }}",
+            ps_quote(track),
+            ps_quote(digest),
+        )
     } else {
         let script = include_str!("../../../../packaging/fork/install.sh");
-        format!("/bin/sh -c {} sh {} {} {} || exit 1", sh_quote(script), sh_quote(track), sh_quote(file), sh_quote(digest))
+        let f = sh_quote(file);
+        format!("/bin/sh -c {} sh {} {f} {} || exit 1; rm -f {f}", sh_quote(script), sh_quote(track), sh_quote(digest))
     }
 }
 
-#[test]
-fn only_explicit_channels_can_install_updates() {
-    for value in ["", "pinned", "v1.0.0", "stable\npreview"] {
-        assert!(channel(value).is_none());
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_explicit_channels_can_install_updates() {
+        for value in ["", "pinned", "v1.0.0", "stable\npreview"] {
+            assert!(channel(value).is_none());
+        }
+        assert_eq!(channel("stable\r\n"), Some("stable"));
+        assert_eq!(channel("preview"), Some("preview"));
     }
-    assert_eq!(channel("stable\r\n"), Some("stable"));
-    assert_eq!(channel("preview"), Some("preview"));
+
+    #[test]
+    fn managed_step_verifies_digest_and_cleans_up_archive() {
+        let archive = Path::new("/tmp/mailcraft-v0.47.0-linux-x64.tar.gz");
+        let sum = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+        let cmd = step(archive, sum, "stable");
+        assert!(cmd.contains("'stable'"), "{cmd}");
+        assert!(cmd.contains(sum), "{cmd}");
+        if cfg!(windows) {
+            assert!(cmd.contains("Remove-Item -LiteralPath"), "{cmd}");
+        } else {
+            assert!(cmd.contains("|| exit 1; rm -f '/tmp/mailcraft-v0.47.0-linux-x64.tar.gz'"), "{cmd}");
+        }
+    }
 }

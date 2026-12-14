@@ -188,7 +188,7 @@ impl Store {
         let beside = self.data_file(account).and_then(|f| f.parent().map(Path::to_path_buf)).or_else(|| self.data_files_dir());
         let tmp = beside.unwrap_or_else(|| self.root.clone()).join(format!(".import-{}.tmp", safe_segment(account)));
         let packs = self.packs(account);
-        let read = packed::read_data_file(path, &tmp, stop, &mut |batch| {
+        let read = packed::read_data_file(path, &tmp, Some(&self.crypto), stop, &mut |batch| {
             if stop() {
                 return Err(StoreError::Io { path: path.display().to_string(), source: io::Error::new(io::ErrorKind::Interrupted, "stopped") });
             }

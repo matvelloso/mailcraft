@@ -57,6 +57,8 @@ const LAYERS: &[(&str, u8)] = &[
     ("mailcraft-keys", 2),
     // Loaded into other programs: it depends on none of the others.
     ("mailcraft-mapi", 0),
+    // Optional offline semantic encoder: depends on no other MailCraft crate.
+    ("mailcraft-semantic", 0),
     ("mailcraft-net", 3),
     ("mailcraft-engine", 4),
     ("mailcraft-ui-egui", 6),
@@ -66,8 +68,8 @@ const LAYERS: &[(&str, u8)] = &[
 /// other package must have a layer, so a new crate can't go unchecked.
 const APPS: &[&str] = &["mailcraft", "mailcraft-cli", "mailcraft-web", "xtask"];
 
-/// Crates that never build for the web (sockets, threads, TLS).
-const NATIVE_ONLY: &[&str] = &["mailcraft-keys", "mailcraft-mapi", "mailcraft-net"];
+/// Crates that never build for the web (sockets, threads, TLS, native ML runtime).
+const NATIVE_ONLY: &[&str] = &["mailcraft-keys", "mailcraft-mapi", "mailcraft-net", "mailcraft-semantic"];
 
 /// External crates that belong to one layer only.
 const RESTRICTED: &[(&str, &[&str])] = &[

@@ -362,3 +362,56 @@ fn a_damaged_tarball_changes_nothing() {
     assert!(!root.join(".mailcraft-update").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A managed fork install (created by `install-latest.sh` / `install-latest.ps1`) matches the
+/// fork's per-OS archive suffix, verifies it against `SHA256SUMS.txt`, and stages it ready to
+/// install with its verified digest.
+#[test]
+fn a_managed_install_checks_and_stages_fork_releases() {
+    let dir = scratch("managed-feed");
+    let kind = Kind::Managed(dir.join("mailcraft"), "stable");
+    let name = format!("mailcraft-v0.47.0{}", kind.suffix());
+    let archive = b"synthetic managed archive payload".to_vec();
+    let digest = mailcraft_net::updates::sha256_hex(&archive);
+    let sums = format!("{digest}  {name}\n");
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://127.0.0.1:{}/", listener.local_addr().unwrap().port());
+    let list = format!(
+        r#"[
+          {{"tag_name":"model-deadbeef","draft":false,"prerelease":true,"html_url":"{base}tag/model-deadbeef","assets":[]}},
+          {{"tag_name":"v0.48.0-preview.1","draft":false,"prerelease":true,"html_url":"{base}tag/v0.48.0-preview.1","assets":[]}},
+          {{"tag_name":"v0.47.0","draft":false,"prerelease":false,
+            "target_commitish":"0123456789abcdef0123456789abcdef01234567",
+            "html_url":"{base}tag/v0.47.0",
+            "assets":[
+              {{"name":"{name}","size":{},"browser_download_url":"{base}download/v0.47.0/{name}"}},
+              {{"name":"SHA256SUMS.txt","size":{},"browser_download_url":"{base}download/v0.47.0/SHA256SUMS.txt"}}
+            ]}}
+        ]"#,
+        archive.len(),
+        sums.len(),
+    );
+    serve(
+        listener,
+        vec![
+            ("/releases".to_string(), list.into_bytes()),
+            ("/download/v0.47.0/SHA256SUMS.txt".to_string(), sums.into_bytes()),
+            (format!("/download/v0.47.0/{name}"), archive.clone()),
+        ],
+    );
+    let data = dir.join("data-folder");
+    std::fs::create_dir_all(&data).unwrap();
+    let mut u = Updater::new(kind, data.clone(), mailcraft_net::updates::Feed::local(&base).unwrap(), "0.46.0".into(), true);
+    u.keys = &[];
+    u.follow_choice(mailcraft_engine::policy::Updates::On);
+    u.check(None, &mut None).unwrap();
+    match u.status() {
+        Status::Ready { tag, file, digest: got } => {
+            assert_eq!(tag, "v0.47.0");
+            assert_eq!(got, digest);
+            assert_eq!(std::fs::read(&file).unwrap(), archive);
+        }
+        other => panic!("expected Ready, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

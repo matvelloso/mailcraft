@@ -2708,3 +2708,26 @@ count	occurrences	פעמים
 	Clear semantic index	ניקוי האינדקס הסמנטי
 	Memory only	בזיכרון בלבד
 	No keyword matches.	אין התאמות למילות המפתח.
+	Action: {action}	פעולה: {action}
+	Create draft	צור טיוטה
+	Delete draft	מחק טיוטה
+	Disable encryption	השבת הצפנה
+	Draft reply	צור טיוטת תשובה
+	Encrypt storage	הצפן אחסון
+	Encrypted with AES-256-GCM (environment key).	מוצפן באמצעות AES-256-GCM (מפתח סביבה).
+	Encrypted with AES-256-GCM (keychain).	מוצפן באמצעות AES-256-GCM (מחזיק מפתחות).
+	Encrypted with AES-256-GCM (locked).	מוצפן באמצעות AES-256-GCM (נעול).
+	Encrypted with AES-256-GCM (passphrase).	מוצפן באמצעות AES-256-GCM (ביטוי סיסמה).
+	Folder: {folder}	תיקייה: {folder}
+	Local storage encryption disabled.	הצפנת האחסון המקומי הושבתה.
+	Local storage encryption key rotated.	מפתח הצפנת האחסון המקומי הוחלף.
+	Local storage is now encrypted with AES-256-GCM.	האחסון המקומי מוצפן כעת באמצעות AES-256-GCM.
+	Name: “{name}”	שם: „{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	כבוי: דואר מקומי, יומן, אנשי קשר ואינדקס החיפוש נשמרים ללא הצפנה.
+	Organize messages	ארגן הודעות
+	Rotate key	החלף מפתח
+	Send mail	שלח דואר
+	Storage encryption	הצפנת אחסון
+	Storage encryption status	מצב הצפנת האחסון
+	Subject: “{subject}”	נושא: „{subject}”
+	Update draft	עדכן טיוטה

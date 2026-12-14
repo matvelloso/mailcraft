@@ -91,10 +91,11 @@ const INSTALL_TIME: u64 = 5 * 60;
 /// Where downloads wait, in the data folder.
 const DOWNLOADS: &str = "updates";
 
-/// Whether this build updates itself.
+/// Whether this build updates itself. When `MAILCRAFT_UPDATE_PUBLIC_KEY` is compiled in, updates
+/// are verified against its Minisign signature; otherwise against GitHub's asset digest or
+/// `SHA256SUMS.txt` on `matvelloso/mailcraft`.
 pub fn enabled() -> bool {
-    !updates::signed::KEYS.is_empty()
-        && (matches!(CHANNEL, Some("test" | "stable")) || (CHANNEL == Some("managed") && managed::installed().is_some()))
+    (matches!(CHANNEL, Some("test" | "stable")) || (CHANNEL == Some("managed") && managed::installed().is_some()))
         && std::env::var_os("MAILCRAFT_NO_AUTO_UPDATE").is_none_or(|v| v.is_empty() || v == "0")
 }
 

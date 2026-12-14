@@ -2713,3 +2713,26 @@ count	occurrences	Terminen
 	Clear semantic index	Semantischen Index löschen
 	Memory only	Nur im Arbeitsspeicher
 	No keyword matches.	Keine Treffer für die Suchbegriffe.
+	Action: {action}	Aktion: {action}
+	Create draft	Entwurf erstellen
+	Delete draft	Entwurf löschen
+	Disable encryption	Verschlüsselung deaktivieren
+	Draft reply	Antwortentwurf erstellen
+	Encrypt storage	Speicher verschlüsseln
+	Encrypted with AES-256-GCM (environment key).	Mit AES-256-GCM verschlüsselt (Umgebungsschlüssel).
+	Encrypted with AES-256-GCM (keychain).	Mit AES-256-GCM verschlüsselt (Schlüsselbund).
+	Encrypted with AES-256-GCM (locked).	Mit AES-256-GCM verschlüsselt (gesperrt).
+	Encrypted with AES-256-GCM (passphrase).	Mit AES-256-GCM verschlüsselt (Passphrase).
+	Folder: {folder}	Ordner: {folder}
+	Local storage encryption disabled.	Verschlüsselung des lokalen Speichers deaktiviert.
+	Local storage encryption key rotated.	Schlüssel für die lokale Speicherverschlüsselung erneuert.
+	Local storage is now encrypted with AES-256-GCM.	Der lokale Speicher ist jetzt mit AES-256-GCM verschlüsselt.
+	Name: “{name}”	Name: „{name}“
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Aus: Lokale E-Mails, Kalender, Kontakte und der Suchindex werden unverschlüsselt gespeichert.
+	Organize messages	Nachrichten verwalten
+	Rotate key	Schlüssel erneuern
+	Send mail	Nachricht senden
+	Storage encryption	Speicherverschlüsselung
+	Storage encryption status	Status der Speicherverschlüsselung
+	Subject: “{subject}”	Betreff: „{subject}“
+	Update draft	Entwurf aktualisieren

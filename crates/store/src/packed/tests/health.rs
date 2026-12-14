@@ -212,6 +212,7 @@ fn an_old_data_file_without_meta() {
                 files: tx.open_table(super::super::FILES).unwrap(),
                 pieces: tx.open_table(super::super::PIECES).unwrap(),
                 touched: None,
+                crypto: None,
             };
             for i in 0..3840u32 {
                 let key = format!("INBOX/1/{i}.eml");

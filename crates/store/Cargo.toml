@@ -35,6 +35,13 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 miniz_oxide = "0.9"
 # The Documents folder (where "MailCraft Files" goes), wherever the system has put it.
 dirs = "7"
+# Encrypted at-rest local storage (AES-256-GCM + HKDF-SHA256 + Argon2id, pure Rust).
+aes-gcm = "0.10"
+argon2 = "0.5"
+base64 = "0.22"
+hkdf = "0.12"
+sha2 = "0.10"
+zeroize = { version = "1", features = ["derive"] }
 
 [features]
 # The data files' caches count their use (`Store::cache_use`), for measuring: the import bench.

@@ -50,6 +50,50 @@ pub(super) fn clear(store: &Store, account: &str) -> bool {
     erased
 }
 
+enum CacheCipher {
+    Keychain(Box<Aes256Gcm>),
+    Storage(mailcraft_engine::store::StorageCrypto),
+}
+
+impl CacheCipher {
+    fn encrypt(&self, plain: &[u8]) -> Option<String> {
+        match self {
+            CacheCipher::Keychain(key) => {
+                let iv = Aes256Gcm::generate_nonce(&mut OsRng);
+                let data = key.encrypt(&iv, plain).ok()?;
+                let mut blob = iv.to_vec();
+                blob.extend(data);
+                Some(STANDARD.encode(blob))
+            }
+            CacheCipher::Storage(crypto) => {
+                let sealed = crypto.encrypt_semantic(plain).ok()?;
+                Some(STANDARD.encode(sealed))
+            }
+        }
+    }
+
+    fn decrypt(&self, encoded: &str) -> Option<Vec<u8>> {
+        let blob = STANDARD.decode(encoded).ok()?;
+        match self {
+            CacheCipher::Keychain(key) => {
+                let (iv, data) = blob.split_at_checked(12)?;
+                key.decrypt(Nonce::from_slice(iv), data).ok()
+            }
+            CacheCipher::Storage(crypto) => crypto.decrypt_semantic(&blob).ok(),
+        }
+    }
+}
+
+fn cache_cipher(store: &Store, account: &str) -> Option<CacheCipher> {
+    if store.is_memory() || account == mailcraft_engine::sample::SAMPLE_ACCOUNT {
+        return None;
+    }
+    if let Some(key) = cipher(store, account) {
+        return Some(CacheCipher::Keychain(Box::new(key)));
+    }
+    store.storage_crypto().map(CacheCipher::Storage)
+}
+
 #[derive(Default)]
 pub(super) struct Cache {
     // Only retained while the session's mail and lexical index are unchanged.
@@ -57,31 +101,34 @@ pub(super) struct Cache {
     pub hot: HashMap<mailcraft_engine::model::MessageKey, super::ranking::Indexed>,
     fifo: std::collections::VecDeque<[u8; 32]>,
     pub vectors: HashMap<[u8; 32], Vec<f32>>,
-    key: Option<Aes256Gcm>,
+    key: Option<CacheCipher>,
     dirty: usize,
 }
 
 impl Cache {
     pub fn open(store: &Store, account: &str) -> Self {
-        Self::with_key(store, account, cipher(store, account))
+        Self::with_cipher(store, account, cache_cipher(store, account))
     }
 
+    #[cfg(test)]
     fn with_key(store: &Store, account: &str, key: Option<Aes256Gcm>) -> Self {
+        Self::with_cipher(store, account, key.map(|k| CacheCipher::Keychain(Box::new(k))))
+    }
+
+    fn with_cipher(store: &Store, account: &str, key: Option<CacheCipher>) -> Self {
         let mut cache = Self { key, ..Default::default() };
         if let Some(cipher) = &cache.key
             && let Ok(Some(raw)) = store.load_account_doc_bytes(account, FILE)
             && raw.len() <= MAX * RECORD * 2
             && let Ok(encoded) = serde_json::from_slice::<String>(&raw)
-            && let Ok(blob) = STANDARD.decode(encoded)
-            && let Some((iv, data)) = blob.split_at_checked(12)
-            && let Ok(plain) = cipher.decrypt(Nonce::from_slice(iv), data)
+            && let Some(plain) = cipher.decrypt(&encoded)
             && plain.len().is_multiple_of(RECORD)
             && plain.len() <= MAX * RECORD
         {
-            for row in plain.chunks_exact(RECORD) {
+            for row in plain.as_chunks::<RECORD>().0 {
                 let mut digest = [0u8; 32];
                 digest.copy_from_slice(&row[..32]);
-                let vector = row[32..].chunks_exact(4).map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]])).collect();
+                let vector = row[32..].as_chunks::<4>().0.iter().map(|v| f32::from_le_bytes(*v)).collect();
                 cache.fifo.push_back(digest);
                 cache.vectors.insert(digest, vector);
             }
@@ -116,14 +163,11 @@ impl Cache {
                 plain.extend(n.to_le_bytes());
             }
         }
-        let iv = Aes256Gcm::generate_nonce(&mut OsRng);
-        if let Ok(data) = key.encrypt(&iv, plain.as_slice()) {
-            let mut blob = iv.to_vec();
-            blob.extend(data);
-            if store.save_account_doc(account, FILE, &STANDARD.encode(blob)).is_ok() {
-                self.dirty = 0;
-                return;
-            }
+        if let Some(encoded) = key.encrypt(&plain)
+            && store.save_account_doc(account, FILE, &encoded).is_ok()
+        {
+            self.dirty = 0;
+            return;
         }
         self.key = None;
     }

@@ -19,10 +19,14 @@
 //! outlast the page.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
+pub mod crypto;
 pub mod location;
 #[cfg(not(target_arch = "wasm32"))]
 mod packed;
 pub mod search;
+pub use crypto::{EncryptionMode, EncryptionStatus, KdfParams, MigrationReport};
+#[cfg(not(target_arch = "wasm32"))]
+pub use crypto::{MANIFEST_FILE, StorageCrypto, StorageKey, StorageManifest};
 #[cfg(not(target_arch = "wasm32"))]
 pub use packed::growth as data_file_growth;
 #[cfg(not(target_arch = "wasm32"))]
@@ -53,6 +57,10 @@ pub enum StoreError {
     /// written by an import and the indexer, or by another copy of MailCraft on the same folder).
     #[error("{path}: in use")]
     Busy { path: String },
+    /// Encrypted storage cannot be decrypted (no key supplied, wrong key, or failed authentication).
+    /// Never treated as damaged cache data, so locked files are never renamed aside or rebuilt.
+    #[error("{path}: encrypted storage is locked ({reason})")]
+    Locked { path: String, reason: String },
 }
 
 pub type Result<T> = std::result::Result<T, StoreError>;
@@ -64,6 +72,34 @@ impl StoreError {
     pub fn is_open_elsewhere(&self) -> bool {
         matches!(self, StoreError::Io { source, .. } if source.get_ref().is_some_and(|e| e.is::<OpenElsewhere>()))
     }
+
+    /// Whether the operation failed because encrypted storage is locked or key verification failed.
+    pub fn is_locked(&self) -> bool {
+        matches!(self, StoreError::Locked { .. })
+    }
+}
+
+/// The error inside an [`io::Error`] saying encrypted storage is locked or failed authentication.
+#[derive(Debug)]
+struct LockedIo(String);
+
+impl std::fmt::Display for LockedIo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for LockedIo {}
+
+/// Wrap a storage-lock reason as a `PermissionDenied` [`io::Error`] carrying [`LockedIo`], so
+/// `io_err` always converts it to [`StoreError::Locked`] rather than `Damaged` or generic `Io`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn locked_io(reason: impl Into<String>) -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, LockedIo(reason.into()))
+}
+
+pub(crate) fn is_locked_io(e: &io::Error) -> bool {
+    e.get_ref().is_some_and(|inner| inner.is::<LockedIo>())
 }
 
 /// The error inside an [`io::Error`] saying the mail is open in another copy of MailCraft.
@@ -91,7 +127,11 @@ pub(crate) fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 fn io_err(path: &Path) -> impl FnOnce(io::Error) -> StoreError + '_ {
-    move |source| StoreError::Io { path: path.display().to_string(), source }
+    move |source| io_err_str(path.display().to_string(), source)
+}
+
+pub(crate) fn io_err_str(path: String, source: io::Error) -> StoreError {
+    if is_locked_io(&source) { StoreError::Locked { path, reason: source.to_string() } } else { StoreError::Io { path, source } }
 }
 
 /// Memory for each open data file's cache (an import's is [`BULK_CACHE`]). Outside an import a
@@ -185,6 +225,8 @@ fn safe_doc(name: &str) -> String {
 pub struct Store {
     root: PathBuf,
     files: Routed,
+    /// Shared at-rest encryption handle (plain, locked, or unlocked).
+    crypto: crypto::CryptoSlot,
     /// Serializes read-modify-write of ops.json between the UI-side pool and account threads.
     changes: Arc<Mutex<()>>,
     /// How many message sources were read ([`Store::reads`]).
@@ -204,27 +246,52 @@ pub struct Store {
 impl Store {
     /// Open (creating if needed) a cache rooted at `root`.
     pub fn open(root: impl Into<PathBuf>) -> Result<Store> {
-        Store::on_folders(root.into(), false)
+        Store::on_folders(root.into(), false, None)
     }
 
     /// [`Store::open`], kept from any other copy of MailCraft while this one has it (the app's):
     /// an error, "open in another copy of MailCraft", while another has it open.
     pub fn open_alone(root: impl Into<PathBuf>) -> Result<Store> {
-        Store::on_folders(root.into(), true)
+        Store::on_folders(root.into(), true, None)
     }
 
-    fn on_folders(root: PathBuf, alone: bool) -> Result<Store> {
+    /// [`Store::open`], unlocking encrypted storage with `key` when `storage.json` is enabled.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_with_key(root: impl Into<PathBuf>, key: Option<&StorageKey>) -> Result<Store> {
+        Store::on_folders(root.into(), false, key)
+    }
+
+    /// [`Store::open_alone`], unlocking encrypted storage with `key` when `storage.json` is enabled.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_alone_with_key(root: impl Into<PathBuf>, key: Option<&StorageKey>) -> Result<Store> {
+        Store::on_folders(root.into(), true, key)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn on_folders(root: PathBuf, alone: bool, key: Option<&StorageKey>) -> Result<Store> {
         private_dir(&root)?;
         let folders = leases::folder_layout(&root, alone)?;
-        Ok(Store::with(root, Files::Disk, folders))
+        let crypto = crypto::CryptoSlot::open(&root, key)?;
+        let files = Files::Disk { root: root.clone(), crypto: crypto.clone() };
+        Ok(Store::with(root, files, crypto, folders))
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn on_folders(root: PathBuf, alone: bool, _key: Option<&()>) -> Result<Store> {
+        private_dir(&root)?;
+        let folders = leases::folder_layout(&root, alone)?;
+        let crypto = crypto::CryptoSlot;
+        let files = Files::Disk { root: root.clone(), crypto: crypto.clone() };
+        Ok(Store::with(root, files, crypto, folders))
     }
 
     /// A cache at `root` whose files are `files`, holding the folder layout's lease `folders`
     /// (when it has one): what every way of opening one shares.
-    fn with(root: PathBuf, files: Files, folders: Option<Arc<leases::Lease>>) -> Store {
+    fn with(root: PathBuf, files: Files, crypto: crypto::CryptoSlot, folders: Option<Arc<leases::Lease>>) -> Store {
         Store {
             files: Routed::new(&root, files),
             root,
+            crypto,
             changes: Arc::default(),
             reads: Arc::default(),
             search_writers: Arc::default(),
@@ -239,10 +306,17 @@ impl Store {
     /// cache at `root` had from before are brought into data files.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open_packed(root: impl Into<PathBuf>, files: impl AsRef<Path>) -> Result<Store> {
+        Store::open_packed_with_key(root, files, None)
+    }
+
+    /// [`Store::open_packed`], unlocking encrypted storage with `key` when `storage.json` is enabled.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_packed_with_key(root: impl Into<PathBuf>, files: impl AsRef<Path>, key: Option<&StorageKey>) -> Result<Store> {
         let root = root.into();
         private_dir(&root)?;
-        let packs = packed::Packs::open(&root, files.as_ref())?;
-        Ok(Store::with(root, Files::Packed(Arc::new(packs)), None))
+        let crypto = crypto::CryptoSlot::open(&root, key)?;
+        let packs = packed::Packs::open(&root, files.as_ref(), crypto.clone())?;
+        Ok(Store::with(root, Files::Packed(Arc::new(packs)), crypto, None))
     }
 
     /// [`Store::open_packed`]'s cache with nothing opened yet: no data file, and no folder from
@@ -250,10 +324,17 @@ impl Store {
     /// window shows how it goes (an account's file opens when first used otherwise).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn packed(root: impl Into<PathBuf>, files: impl AsRef<Path>) -> Result<Store> {
+        Store::packed_with_key(root, files, None)
+    }
+
+    /// [`Store::packed`], unlocking encrypted storage with `key` when `storage.json` is enabled.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn packed_with_key(root: impl Into<PathBuf>, files: impl AsRef<Path>, key: Option<&StorageKey>) -> Result<Store> {
         let root = root.into();
         private_dir(&root)?;
-        let packs = packed::Packs::new(&root, files.as_ref())?;
-        Ok(Store::with(root, Files::Packed(Arc::new(packs)), None))
+        let crypto = crypto::CryptoSlot::open(&root, key)?;
+        let packs = packed::Packs::new(&root, files.as_ref(), crypto.clone())?;
+        Ok(Store::with(root, Files::Packed(Arc::new(packs)), crypto, None))
     }
 
     pub fn root(&self) -> &Path {
@@ -509,6 +590,7 @@ mod accounts;
 mod beside;
 mod bodies;
 mod compacting;
+mod encryption;
 mod files;
 mod folders;
 mod marking;

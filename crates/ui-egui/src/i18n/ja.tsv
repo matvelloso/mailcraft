@@ -2709,3 +2709,26 @@ count	occurrences	回
 	Clear semantic index	セマンティックインデックスを消去
 	Memory only	メモリ内のみ
 	No keyword matches.	キーワードに一致するメールはありません。
+	Action: {action}	操作: {action}
+	Create draft	下書きを作成
+	Delete draft	下書きを削除
+	Disable encryption	暗号化を無効にする
+	Draft reply	返信の下書きを作成
+	Encrypt storage	ストレージを暗号化
+	Encrypted with AES-256-GCM (environment key).	AES-256-GCM で暗号化されています（環境変数キー）。
+	Encrypted with AES-256-GCM (keychain).	AES-256-GCM で暗号化されています（キーチェーン）。
+	Encrypted with AES-256-GCM (locked).	AES-256-GCM で暗号化されています（ロック中）。
+	Encrypted with AES-256-GCM (passphrase).	AES-256-GCM で暗号化されています（パスフレーズ）。
+	Folder: {folder}	フォルダー: {folder}
+	Local storage encryption disabled.	ローカルストレージの暗号化を無効にしました。
+	Local storage encryption key rotated.	ローカルストレージの暗号化キーを更新しました。
+	Local storage is now encrypted with AES-256-GCM.	ローカルストレージが AES-256-GCM で暗号化されました。
+	Name: “{name}”	名前: 「{name}」
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	オフ: ローカルのメール、カレンダー、連絡先、検索インデックスは暗号化されずに保存されます。
+	Organize messages	メッセージを整理
+	Rotate key	キーを更新
+	Send mail	メールを送信
+	Storage encryption	ストレージ暗号化
+	Storage encryption status	ストレージ暗号化の状態
+	Subject: “{subject}”	件名: 「{subject}」
+	Update draft	下書きを更新

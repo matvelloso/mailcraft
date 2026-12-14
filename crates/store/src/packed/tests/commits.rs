@@ -605,6 +605,7 @@ fn timed_commit(db: &redb::Database, quick: bool, items: &[(String, Vec<u8>)]) -
             files: tx.open_table(crate::packed::FILES).unwrap(),
             pieces: tx.open_table(crate::packed::PIECES).unwrap(),
             touched: None,
+            crypto: None,
         };
         for (k, v) in items {
             tables.put_kept(k, v).unwrap();
@@ -623,6 +624,7 @@ fn tidy(db: &redb::Database) {
             files: tx.open_table(crate::packed::FILES).unwrap(),
             pieces: tx.open_table(crate::packed::PIECES).unwrap(),
             touched: None,
+            crypto: None,
         };
         let keys: Vec<String> =
             tables.files.range("zz-commit-measure/".."zz-commit-measure0").unwrap().map(|r| r.unwrap().0.value().to_string()).collect();

@@ -2727,3 +2727,26 @@ count	occurrences	opakovaní
 	Clear semantic index	Vymazať sémantický index
 	Memory only	Len v pamäti
 	No keyword matches.	Žiadne zhody pre kľúčové slová.
+	Action: {action}	Akcia: {action}
+	Create draft	Vytvoriť koncept
+	Delete draft	Odstrániť koncept
+	Disable encryption	Vypnúť šifrovanie
+	Draft reply	Vytvoriť koncept odpovede
+	Encrypt storage	Zašifrovať úložisko
+	Encrypted with AES-256-GCM (environment key).	Zašifrované pomocou AES-256-GCM (kľúč prostredia).
+	Encrypted with AES-256-GCM (keychain).	Zašifrované pomocou AES-256-GCM (kľúčenka).
+	Encrypted with AES-256-GCM (locked).	Zašifrované pomocou AES-256-GCM (zamknuté).
+	Encrypted with AES-256-GCM (passphrase).	Zašifrované pomocou AES-256-GCM (heslová fráza).
+	Folder: {folder}	Priečinok: {folder}
+	Local storage encryption disabled.	Šifrovanie lokálneho úložiska bolo vypnuté.
+	Local storage encryption key rotated.	Šifrovací kľúč lokálneho úložiska bol obmenený.
+	Local storage is now encrypted with AES-256-GCM.	Lokálne úložisko je teraz zašifrované pomocou AES-256-GCM.
+	Name: “{name}”	Názov: „{name}“
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Vypnuté: lokálna pošta, kalendár, kontakty a index vyhľadávania sú uložené nezašifrované.
+	Organize messages	Usporiadať správy
+	Rotate key	Obmeniť kľúč
+	Send mail	Odoslať poštu
+	Storage encryption	Šifrovanie úložiska
+	Storage encryption status	Stav šifrovania úložiska
+	Subject: “{subject}”	Predmet: „{subject}“
+	Update draft	Aktualizovať koncept

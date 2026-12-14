@@ -10,6 +10,7 @@ pub(crate) mod notes;
 pub(crate) mod organize;
 pub(crate) mod people;
 pub(crate) mod reminders;
+pub(crate) mod semantic;
 pub(crate) mod shown;
 pub(crate) mod tasks;
 pub(crate) mod todo_bar;

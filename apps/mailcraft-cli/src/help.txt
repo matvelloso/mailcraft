@@ -24,6 +24,12 @@ mailcraft-cli [--data DIR] <command>
   mcp                            MailCraft's MCP server for AI assistants, on stdin and stdout:
                                  the open MailCraft's window when it lets AI agents in (File ›
                                  Options › AI agents), else this data folder read here
+  storage status                 show local storage encryption status (AES-256-GCM)
+  storage encrypt [--mode keychain|passphrase|env]
+                                 encrypt local storage at rest and migrate existing data files
+  storage rekey [--mode keychain|passphrase|env]
+                                 rotate the storage encryption key across all local data files
+  storage decrypt                decrypt local storage back to standard MailCraft files
   commands                       every engine command, as JSON
   run ID [JSON]                  run an engine command against the cache (its changes
                                  to mail go to the server with the next `sync`;

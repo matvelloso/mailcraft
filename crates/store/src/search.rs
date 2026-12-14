@@ -512,7 +512,7 @@ impl Store {
     /// letters, digits, `-` and `_`), and nothing takes folders in the root but accounts'.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn search_lease(&self, account: &str) -> Option<PathBuf> {
-        let shared = matches!(self.files.main, Files::Disk | Files::Packed(_)) && !self.is_online_only(account);
+        let shared = matches!(self.files.main, Files::Disk { .. } | Files::Packed(_)) && !self.is_online_only(account);
         shared.then(|| self.root.join(LOCKS).join(format!("search-{}.lock", safe_segment(account))))
     }
 

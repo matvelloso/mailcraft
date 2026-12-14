@@ -130,4 +130,28 @@ impl MailApp {
         }
         self.ui.pending_move = None;
     }
+
+    pub(super) fn encrypt_storage(&mut self) {
+        let Some(store) = self.session.store.clone() else { return };
+        match self.services.encrypt_storage(&store) {
+            Ok(_) => self.session.notice(tl!("Local storage is now encrypted with AES-256-GCM.").to_string(), false),
+            Err(e) => self.session.notice(e, true),
+        }
+    }
+
+    pub(super) fn rekey_storage(&mut self) {
+        let Some(store) = self.session.store.clone() else { return };
+        match self.services.rekey_storage(&store) {
+            Ok(_) => self.session.notice(tl!("Local storage encryption key rotated.").to_string(), false),
+            Err(e) => self.session.notice(e, true),
+        }
+    }
+
+    pub(super) fn disable_storage_encryption(&mut self) {
+        let Some(store) = self.session.store.clone() else { return };
+        match self.services.disable_storage_encryption(&store) {
+            Ok(_) => self.session.notice(tl!("Local storage encryption disabled.").to_string(), false),
+            Err(e) => self.session.notice(e, true),
+        }
+    }
 }

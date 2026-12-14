@@ -49,7 +49,7 @@ pub(super) fn pack(bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     if bytes.len() < DEFLATE_MIN {
         return fixed(bytes).into();
     }
-    if bytes.starts_with(DEFLATED) || bytes.starts_with(PIECED) {
+    if bytes.starts_with(DEFLATED) || bytes.starts_with(PIECED) || bytes.starts_with(crate::crypto::ENCRYPTED) {
         return [DEFLATED, &miniz_oxide::deflate::compress_to_vec(bytes, 1)].concat().into();
     }
     // Kept compressed only when it comes to less than this.
@@ -256,6 +256,8 @@ pub(super) struct Tables<'t> {
     /// The keys written or taken out, while the data file is being copied (`shrink.rs`): the
     /// copy takes them again before it replaces the file.
     pub(super) touched: Option<Vec<String>>,
+    /// Active encryption context for this store, when at-rest encryption is enabled.
+    pub(super) crypto: Option<crate::crypto::StorageCrypto>,
 }
 
 impl Tables<'_> {
@@ -263,9 +265,19 @@ impl Tables<'_> {
         Ok(self.files.get(key).map_err(disk)?.is_some())
     }
 
-    /// Keep `bytes` at `key` (replacing what was there), compressed when that helps.
+    /// Keep `bytes` at `key` (replacing what was there), compressed when that helps and encrypted
+    /// when at-rest encryption is enabled.
     pub(super) fn put(&mut self, key: &str, bytes: &[u8]) -> io::Result<()> {
-        self.put_kept(key, &pack(bytes))
+        let packed = pack(bytes);
+        if let Some(crypto) = &self.crypto {
+            let (payload, compressed) = match packed.strip_prefix(DEFLATED) {
+                Some(stream) => (stream, true),
+                None => (packed.as_ref(), false),
+            };
+            let enc = crypto.encrypt(crate::crypto::Domain::Data, payload, compressed)?;
+            return self.put_kept(key, &enc);
+        }
+        self.put_kept(key, &packed)
     }
 
     /// Keep bytes already as kept (compressed or not), whole or in pieces. The pieces of what was
@@ -325,27 +337,48 @@ impl Tables<'_> {
     }
 }
 
-/// A file from a read transaction: whole, or put together from its pieces, and uncompressed.
+/// A file from a read transaction: whole, or put together from its pieces, decrypted when
+/// encrypted, and uncompressed.
 ///
 /// A compressed file in pieces is uncompressed as its pieces are read, never held compressed
 /// whole besides: a source of 30 MB kept in 23 MB held both at once while it was uncompressed,
 /// and the search index's readers, eight such sources at a time, held most of what its pass
-/// added to the app's memory.
+/// added to the app's memory. An encrypted pieced file is reassembled and authenticated (AES-GCM
+/// tag verified) before any plaintext is inflated or returned.
 pub(super) fn read_file(
     tx: &redb::ReadTransaction,
     files: &impl ReadableTable<&'static str, &'static [u8]>,
     key: &str,
+    crypto: Option<&crate::crypto::CryptoSlot>,
 ) -> io::Result<Option<Vec<u8>>> {
     use std::io::Read;
     let Some(v) = files.get(key).map_err(other)?.map(|g| g.value().to_vec()) else { return Ok(None) };
-    let Some(len) = pieced_len(&v) else { return unpack(v).map(Some) };
+    let Some(len) = pieced_len(&v) else {
+        if v.starts_with(crate::crypto::ENCRYPTED) {
+            let slot = crypto.ok_or_else(|| crate::locked_io("data file entry is encrypted; unlock storage first"))?;
+            return slot.read_bytes(crate::crypto::Domain::Data, v).map(Some);
+        }
+        return unpack(v).map(Some);
+    };
     let pieces = tx.open_table(PIECES).map_err(other)?;
     let mut reader =
         PieceReader { pieces: pieces.range((key, 0)..=(key, u32::MAX)).map_err(other)?, piece: None, at: 0, tally: Tally::new(len), failed: false };
-    // Whether it's compressed: its first bytes, read before anything else.
+    // Whether it's encrypted or compressed: its first bytes, read before anything else.
     let mut head = Vec::with_capacity(DEFLATED.len());
     (&mut reader).take(DEFLATED.len() as u64).read_to_end(&mut head)?;
-    let out = if head == DEFLATED {
+    let out = if head.starts_with(crate::crypto::ENCRYPTED) {
+        if len > INFLATE_MAX.saturating_add(1024) {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "an encrypted file is too big"));
+        }
+        let mut raw = Vec::with_capacity(usize::try_from(len).unwrap_or(0).min(RESERVE_MAX));
+        raw.extend_from_slice(&head);
+        reader.read_to_end(&mut raw)?;
+        if !reader.tally.whole() {
+            return Err(pieces_missing(key));
+        }
+        let slot = crypto.ok_or_else(|| crate::locked_io("data file entry is encrypted; unlock storage first"))?;
+        slot.read_bytes(crate::crypto::Domain::Data, raw)?
+    } else if head == DEFLATED {
         let mut out = Vec::with_capacity(usize::try_from(len).unwrap_or(0).saturating_mul(3).min(RESERVE_MAX));
         let inflated = flate2::read::DeflateDecoder::new(&mut reader).take(INFLATE_MAX + 1).read_to_end(&mut out);
         if reader.failed {

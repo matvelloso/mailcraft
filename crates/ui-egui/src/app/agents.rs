@@ -147,6 +147,21 @@ impl MailApp {
         Ok(())
     }
 
+    /// Prepare a bounded, privacy-filtered snapshot on the UI thread for an off-thread local
+    /// semantic or hybrid search (`agents.semantic`), logging the read without blocking UI.
+    pub fn agent_semantic_prepare(
+        &mut self,
+        args: &Value,
+        default_all_sources: bool,
+    ) -> Result<mailcraft_engine::agents::AgentSemanticSnapshot, String> {
+        if !self.session.prefs.agents {
+            return Err(AGENTS_OFF.into());
+        }
+        let prepared = self.session.agent_semantic_snapshot(args, default_all_sources);
+        self.agent_log("semantic_search".into(), prepared.as_ref().map_or_else(|e| AgentOutcome::Failed(e.clone()), |_| AgentOutcome::Read));
+        prepared
+    }
+
     /// A command an agent asks to run: at once when the user always allows it
     /// ([`MailApp::agent_runs_unasked`]), else asked about.
     fn agent_execute(&mut self, command: &str, params: Value) -> AgentAnswer {
@@ -505,13 +520,27 @@ impl MailApp {
         }
         let keys = params.get("keys").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
         for k in text("key").into_iter().chain(keys).take(5) {
-            if let Some(m) = mailcraft_engine::model::MessageKey::from_id(k).and_then(|k| s.summary(&k)) {
+            if let Some(m) = mailcraft_engine::model::MessageKey::from_id(k).and_then(|k| s.summary_any(&k)) {
                 let from = if m.from.name.is_empty() { m.from.email.as_str() } else { m.from.name.as_str() };
                 out.push(tf!("Message: “{subject}”, from {from}", subject = m.subject, from = from));
             }
         }
         if let Some(to) = text("to") {
             out.push(tf!("To: {who}", who = to));
+        }
+        if let Some(subject) = text("subject") {
+            out.push(tf!("Subject: “{subject}”", subject = subject));
+        }
+        if let Some(action) = text("action") {
+            out.push(tf!("Action: {action}", action = action));
+        }
+        if let Some(folder) = text("folder") {
+            out.push(tf!("Folder: {folder}", folder = folder));
+        }
+        if let Some(name) =
+            text("name").or_else(|| params.get("rule").and_then(|r| r.get("name")).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()))
+        {
+            out.push(tf!("Name: “{name}”", name = name));
         }
         if let Some(a) = text("account").and_then(|a| s.account(a)) {
             out.push(tf!("Account: {email}", email = a.config.email));

@@ -63,7 +63,7 @@ echo "==> MailCraft $VERSION for macOS ($ARCH), identity: $IDENTITY, notarize: $
 if [ "$SKIP_BUILD" = 0 ]; then
   args=()
   for t in "${TARGETS[@]}"; do args+=(--target "$t"); done
-  if [ "${MAILCRAFT_UPDATE_CHANNEL:-}" = managed ]; then args+=(--features mailcraft/semantic); fi
+  if [ "${MAILCRAFT_UPDATE_CHANNEL:-}" = managed ]; then args+=(--features mailcraft/semantic,mailcraft-cli/semantic); fi
   (cd "$ROOT" && cargo build --release --locked -p mailcraft -p mailcraft-cli "${args[@]}")
 fi
 
@@ -124,6 +124,9 @@ echo "==> assembling $APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 # Executable and icon carry the display name (CFBundleExecutable / CFBundleIconFile).
 cp "$WORK/bin/mailcraft" "$APP/Contents/MacOS/MailCraft"
+if [ "${MAILCRAFT_UPDATE_CHANNEL:-}" = managed ]; then
+  cp "$WORK/bin/mailcraft-cli" "$APP/Contents/MacOS/mailcraft-cli"
+fi
 cp "$ROOT/assets/app-icon/mailcraft.icns" "$APP/Contents/Resources/MailCraft.icns"
 # The licences and README, as in the CLI zip. Before signing, so the seal covers them.
 copy_docs "$APP/Contents/Resources"
@@ -139,7 +142,10 @@ printf 'APPL????' >"$APP/Contents/PkgInfo"
 xattr -cr "$APP"
 
 # Sign inside-out: nested code first, then the bundle itself (no --deep on the final signature).
-# Today the only nested code is the main executable; frameworks/helpers would be signed here too.
+# Today the only nested code is the main executable (plus mailcraft-cli for managed fork bundles).
+if [ -f "$APP/Contents/MacOS/mailcraft-cli" ]; then
+  sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/mailcraft-cli"
+fi
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP/Contents/MacOS/MailCraft"
 sign --options runtime --entitlements "$HERE/entitlements.plist" "$APP"
 codesign --verify --strict --deep --verbose=2 "$APP"

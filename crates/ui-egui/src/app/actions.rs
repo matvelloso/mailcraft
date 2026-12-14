@@ -218,6 +218,12 @@ pub enum Action {
     ShowFormatted(MessageKey, bool),
     /// Forget a move asked for.
     CancelDataMove,
+    /// Enable at-rest storage encryption (key saved in the OS credential store).
+    EncryptStorage,
+    /// Rotate the at-rest storage encryption key.
+    RekeyStorage,
+    /// Disable at-rest storage encryption and decrypt local files.
+    DisableStorageEncryption,
 }
 
 impl MailApp {
@@ -466,6 +472,9 @@ impl MailApp {
             Action::OpenFolder(path) => self.open_folder(&path),
             Action::MoveDataFolder => self.move_data_folder(),
             Action::CancelDataMove => self.cancel_data_move(),
+            Action::EncryptStorage => self.encrypt_storage(),
+            Action::RekeyStorage => self.rekey_storage(),
+            Action::DisableStorageEncryption => self.disable_storage_encryption(),
             // Rules, categories and the browser's backup, to files and from them.
             Action::ExportRules => self.export_rules(),
             Action::ImportRules => self.import_rules(),

@@ -2713,3 +2713,26 @@ count	occurrences	előfordulás
 	Clear semantic index	Szemantikus index törlése
 	Memory only	Csak a memóriában
 	No keyword matches.	Nincs kulcsszóegyezés.
+	Action: {action}	Művelet: {action}
+	Create draft	Piszkozat létrehozása
+	Delete draft	Piszkozat törlése
+	Disable encryption	Titkosítás kikapcsolása
+	Draft reply	Válaszpiszkozat készítése
+	Encrypt storage	Tárhely titkosítása
+	Encrypted with AES-256-GCM (environment key).	AES-256-GCM titkosítással (környezeti kulcs).
+	Encrypted with AES-256-GCM (keychain).	AES-256-GCM titkosítással (kulcskarika).
+	Encrypted with AES-256-GCM (locked).	AES-256-GCM titkosítással (zárolva).
+	Encrypted with AES-256-GCM (passphrase).	AES-256-GCM titkosítással (jelmondat).
+	Folder: {folder}	Mappa: {folder}
+	Local storage encryption disabled.	A helyi tárhely titkosítása kikapcsolva.
+	Local storage encryption key rotated.	A helyi tárhely titkosítási kulcsa lecserélve.
+	Local storage is now encrypted with AES-256-GCM.	A helyi tárhely mostantól AES-256-GCM titkosítású.
+	Name: “{name}”	Név: „{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Kikapcsolva: a helyi levelek, naptár, névjegyek és keresési index titkosítatlanul vannak tárolva.
+	Organize messages	Üzenetek rendezése
+	Rotate key	Kulcs cseréje
+	Send mail	Levél küldése
+	Storage encryption	Tárhely titkosítása
+	Storage encryption status	Tárhely titkosításának állapota
+	Subject: “{subject}”	Tárgy: „{subject}”
+	Update draft	Piszkozat frissítése

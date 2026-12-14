@@ -4,14 +4,13 @@
 //!
 //! Before each tool call it looks for the MailCraft that has the same data folder open and lets
 //! agents in (File › Options › AI agents): its control channel's connection file and token in
-//! the data folder (`craft-control`'s agents). There it reads the mail, calendar, tasks and
-//! people as the window has them, runs a command once the user allowed it in the window, and sees
-//! the window. With no such MailCraft, and agents let in by its settings, it reads the data
-//! folder itself for that one call, as `mailcraft-cli` does, with the user's settings (the
-//! accounts kept from agents among them), and lets go of it after: an assistant stays connected
-//! all day, and MailCraft opening meanwhile finds its mail free and takes the next call. It runs
-//! nothing there: MailCraft isn't started for an agent, and only the window asks the user about a
-//! change. Logs go to stderr; stdout carries the protocol alone.
+//! the data folder (`craft-control`'s agents). There it reads the mail, calendar, tasks, contacts,
+//! notes, drafts, rules and storage status as the window has them, runs local semantic/hybrid
+//! search off the UI thread, runs typed action tools or `execute_command` once the user allowed
+//! them in the window, and inspects the window. With no such MailCraft, and agents let in by its
+//! settings, it opens the data folder (including encrypted at-rest storage) for that one read or
+//! local semantic search call with the user's settings (hidden accounts respected) and closes it
+//! immediately afterward. Logs go to stderr; stdout carries the protocol alone.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -24,6 +23,11 @@ use craft_mcp_server::{Info, Server, Tools, text_result};
 use mailcraft_engine::store::Store;
 use mailcraft_engine::{Prefs, Session};
 use serde_json::{Value, json};
+
+mod actions;
+mod semantic;
+#[cfg(test)]
+mod tests;
 
 const INFO: Info = Info { name: "mailcraft", title: "MailCraft", version: env!("CARGO_PKG_VERSION"), max_line: 4 << 20 };
 
@@ -68,7 +72,7 @@ fn agents_prefs(root: &Path) -> Result<Prefs, String> {
     }
 }
 
-/// The tools only the open window has.
+/// The tools only the open window has (in addition to all typed action tools in [`actions`]).
 const WINDOW_TOOLS: [&str; 4] = ["execute_command", "list_commands", "inspect", "screenshot"];
 
 /// The open window's control channel, kept while it's the same window: port, token, process.
@@ -77,18 +81,32 @@ struct WindowLink {
     connection: Connection,
 }
 
-/// MailCraft's tools: what the engine reads ([`mailcraft_engine::agents`]), and the window's.
+/// MailCraft's MCP tool suite: engine read tools, local semantic/hybrid search, typed action
+/// tools, and the open window's escape-hatch/inspection tools.
 struct MailTools {
     root: PathBuf,
     files: PathBuf,
     window: Option<WindowLink>,
     /// The organisation's profile (issue #245), read once: its locks hold here too.
     organisation: mailcraft_engine::policy::Organisation,
+    /// Cached offline semantic search engine (reuses loaded E5 Small model across calls).
+    semantic: semantic::SemanticEngine,
+    /// Optional explicit storage key (used in tests without touching process environment).
+    #[cfg(test)]
+    storage_key: Option<mailcraft_engine::store::StorageKey>,
 }
 
 impl MailTools {
     fn new(root: PathBuf, files: PathBuf) -> MailTools {
-        MailTools { root, files, window: None, organisation: mailcraft_engine::policy::Organisation::default() }
+        MailTools {
+            root,
+            files,
+            window: None,
+            organisation: mailcraft_engine::policy::Organisation::default(),
+            semantic: semantic::SemanticEngine::default(),
+            #[cfg(test)]
+            storage_key: None,
+        }
     }
 
     /// The MailCraft that has this data folder open and lets agents in now, if one does: its
@@ -125,8 +143,8 @@ impl MailTools {
         })
     }
 
-    /// Read the data folder here, for this one call: MailCraft isn't open on it with agents let in.
-    fn here(&self, tool: &str, args: &Value) -> Result<Value, String> {
+    /// Open a configured read-only session with user prefs and org policy enforced.
+    fn open_configured_session(&self) -> Result<(Store, Session), String> {
         let prefs = agents_prefs(&self.root)?;
         let (store, mut s) = self.open_here()?;
         // Weeks from the first day chosen in the app (issue #444): `received:thisweek` as there.
@@ -141,10 +159,27 @@ impl MailTools {
         if !s.prefs.agents || locked_off {
             return Err(NOT_LET_IN.into());
         }
+        Ok((store, s))
+    }
+
+    /// Read the data folder here, for this one call: MailCraft isn't open on it with agents let in.
+    fn here(&self, tool: &str, args: &Value) -> Result<Value, String> {
+        let (store, mut s) = self.open_configured_session()?;
         let read = s.agent_read(tool, args);
         // The session and the store close here: the files are MailCraft's again.
         drop((s, store));
         read
+    }
+
+    /// Run a local offline semantic or hybrid search when MailCraft isn't open.
+    fn here_semantic(&mut self, args: &Value, default_all_sources: bool) -> Result<Value, String> {
+        let (store, mut s) = self.open_configured_session()?;
+        let snap = s.agent_semantic_snapshot(args, default_all_sources)?;
+        // Drop the session before running inference, keeping only the store handle needed for body reads/cache.
+        drop(s);
+        let result = self.semantic.run(&store, &snap);
+        drop(store);
+        result
     }
 
     /// The data folder opened here, every account's mail with it: an account whose mail can't be
@@ -154,12 +189,19 @@ impl MailTools {
     fn open_here(&self) -> Result<(Store, Session), String> {
         let open_there =
             "MailCraft has its data folder open but isn't letting AI agents in at the moment: the user turns that on in File › Options › AI agents";
+        #[cfg(test)]
+        let storage_key = match &self.storage_key {
+            Some(k) => Some(k.clone()),
+            None => crate::storage::resolve_key(&self.root, false, false)?,
+        };
+        #[cfg(not(test))]
+        let storage_key = crate::storage::resolve_key(&self.root, false, false)?;
         let mut waited = Duration::ZERO;
         loop {
             // The session reads each account's folders as it opens, and one it couldn't read it
             // takes as having none: what the store has now must be what the session took, or
             // it's opened again. (`Err(None)`: not read whole yet, for no reason said.)
-            let opened = Store::open_packed(&self.root, &self.files).map_err(Some).and_then(|store| {
+            let opened = Store::open_packed_with_key(&self.root, &self.files, storage_key.as_ref()).map_err(Some).and_then(|store| {
                 let s = Session::open(Some(store.clone()), crate::clock());
                 for a in &s.accounts {
                     let folders = store.load_folders(&a.config.id).map_err(Some)?;
@@ -171,6 +213,7 @@ impl MailTools {
             });
             match opened {
                 Ok(here) => return Ok(here),
+                Err(Some(e)) if e.is_locked() => return Err(e.to_string()),
                 Err(_) if waited < OPEN_WAIT => {
                     std::thread::sleep(OPEN_POLL);
                     waited += OPEN_POLL;
@@ -184,12 +227,27 @@ impl MailTools {
 
     fn run(&mut self, name: &str, args: &Value) -> Result<Value, String> {
         let text = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+        let search_mail_semantic = name == "search_mail" && matches!(args.get("mode").and_then(Value::as_str), Some("semantic" | "hybrid"));
+        let is_semantic = name == "semantic_search" || search_mail_semantic;
+        let default_all_sources = name == "semantic_search";
+
         let Some(w) = self.find_window()? else {
-            if WINDOW_TOOLS.contains(&name) {
+            if WINDOW_TOOLS.contains(&name) || actions::is_action_tool(name) {
                 return Err(format!("{name} needs MailCraft's window: open MailCraft and let AI agents in there (File › Options › AI agents)"));
+            }
+            if is_semantic {
+                return self.here_semantic(args, default_all_sources);
             }
             return self.here(name, args);
         };
+
+        if is_semantic {
+            return Self::ask_window(w, "agents.semantic", json!({"args": args, "defaultAll": default_all_sources}));
+        }
+        if let Some(mapped) = actions::map_action(name, args) {
+            let (command, params) = mapped?;
+            return Self::ask_window(w, "engine.execute", json!({"command": command, "params": params}));
+        }
         match name {
             "execute_command" => {
                 let params = args.get("params").cloned().unwrap_or_else(|| json!({}));
@@ -205,17 +263,26 @@ impl MailTools {
 
 impl Tools for MailTools {
     fn instructions(&self) -> String {
-        "MailCraft is the user's mail, calendar, tasks and people. Read with list_accounts, list_messages, search_mail, \
-         read_message, list_events, list_tasks, find_people and everything_with: they change nothing (a message read isn't \
-         marked read). With MailCraft open and AI agents let in (File › Options › AI agents), list_commands lists what it \
-         can do, and execute_command runs one where the user lets agents ask to run commands: MailCraft asks the user in \
-         its window first, so a command may wait for their answer, and Deny is an answer to respect. inspect says what its \
-         window shows, screenshot shows it. Accounts the user keeps from agents are left out of everything."
+        "MailCraft is the user's local-first mail, calendar, tasks, contacts, and notes client (with optional AES-256-GCM encrypted local storage). \
+         Read-only tools work whether MailCraft is open or closed and change nothing (messages are never marked read): \
+         list_accounts, list_messages, search_mail (keyword, semantic, or hybrid), semantic_search (offline Multilingual E5 Small across mail, events, tasks, and notes), \
+         read_message, read_thread, preview_attachment, list_drafts, list_outbox, list_calendars, list_events, search_events, find_free_time, \
+         list_reminders, list_tasks, list_task_lists, find_people, list_contacts, list_notes, everything_with, list_rules, list_search_folders, \
+         list_categories, list_junk_lists, and storage_status. \
+         With MailCraft open and AI agents allowed to ask to run commands (File › Options › AI agents), typed action tools cover the full workflow: \
+         drafts & sending (create_draft, reply_draft, update_draft, delete_draft, send_mail), mail & folder organization (organize_messages, manage_folder), \
+         calendar & reminders (create_event, update_event, delete_event, respond_to_invite, manage_reminder), \
+         filters & mailbox automation (create_rule, update_rule, delete_rule, run_rules, manage_search_folder, manage_category, update_junk_list, get_vacation, set_vacation), \
+         tasks, contacts, and notes (create/update/complete/delete), plus list_commands, execute_command, inspect, and screenshot. \
+         MailCraft asks the user for approval in its window before executing actions (sending mail, RSVP'ing, and permanent deletes always ask); respect Deny. \
+         Accounts hidden from AI agents are excluded from all reads, semantic search, and actions."
             .into()
     }
 
     fn list(&mut self) -> Vec<Value> {
         let mut tools = mailcraft_engine::agents::agent_tool_list();
+        tools.push(semantic::tool_schema());
+        tools.extend(actions::action_tool_list());
         let read = |name: &str, title: &str, desc: &str, schema: Value| {
             json!({"name": name, "title": title, "description": desc, "inputSchema": schema,
                    "annotations": {"title": title, "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}})
@@ -224,7 +291,7 @@ impl Tools for MailTools {
         tools.push(json!({
             "name": "execute_command",
             "title": "Run a MailCraft command",
-            "description": "Run one of MailCraft's commands (list_commands has them, each with its params) in its open window: sending, replying, moving, flagging, answering an invitation, making an event or a task… The user is asked in MailCraft's window first, unless they always allow that command: the call waits for their answer.",
+            "description": "Escape hatch to run any of MailCraft's engine commands (list_commands lists all of them and their params) in its open window. Prefer the dedicated typed tools when available. The user is asked in MailCraft's window first unless always allowed.",
             "inputSchema": {"type": "object", "properties": {
                 "command": {"type": "string", "description": "The command's id (`mail.flag`, `event.create`…)."},
                 "params": {"type": "object", "description": "Its params, as list_commands describes them."}
@@ -273,6 +340,3 @@ pub(crate) fn serve(root: PathBuf, files: PathBuf) -> Result<(), String> {
     let _ = std::io::stdout().flush();
     served.map_err(|e| e.to_string())
 }
-
-#[cfg(test)]
-mod tests;

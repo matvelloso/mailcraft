@@ -2708,3 +2708,26 @@ count	occurrences	keer
 	Clear semantic index	Semantische index wissen
 	Memory only	Alleen in het geheugen
 	No keyword matches.	Geen resultaten voor deze trefwoorden.
+	Action: {action}	Actie: {action}
+	Create draft	Concept maken
+	Delete draft	Concept verwijderen
+	Disable encryption	Versleuteling uitschakelen
+	Draft reply	Antwoordconcept maken
+	Encrypt storage	Opslag versleutelen
+	Encrypted with AES-256-GCM (environment key).	Versleuteld met AES-256-GCM (omgevingssleutel).
+	Encrypted with AES-256-GCM (keychain).	Versleuteld met AES-256-GCM (sleutelhanger).
+	Encrypted with AES-256-GCM (locked).	Versleuteld met AES-256-GCM (vergrendeld).
+	Encrypted with AES-256-GCM (passphrase).	Versleuteld met AES-256-GCM (wachtwoordzin).
+	Folder: {folder}	Map: {folder}
+	Local storage encryption disabled.	Versleuteling van lokale opslag uitgeschakeld.
+	Local storage encryption key rotated.	Versleutelingssleutel van lokale opslag vernieuwd.
+	Local storage is now encrypted with AES-256-GCM.	Lokale opslag is nu versleuteld met AES-256-GCM.
+	Name: “{name}”	Naam: “{name}”
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Uit: lokale e-mail, agenda, contacten en zoekindex worden onversleuteld opgeslagen.
+	Organize messages	Berichten ordenen
+	Rotate key	Sleutel vernieuwen
+	Send mail	E-mail verzenden
+	Storage encryption	Opslagversleuteling
+	Storage encryption status	Status van opslagversleuteling
+	Subject: “{subject}”	Onderwerp: “{subject}”
+	Update draft	Concept bijwerken

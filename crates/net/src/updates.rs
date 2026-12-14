@@ -99,7 +99,7 @@ const USER_AGENT: &str = concat!("MailCraft/", env!("CARGO_PKG_VERSION"));
 
 /// The most recent releases (drafts left out), newest first as GitHub gives them.
 pub fn releases(feed: &Feed) -> Result<Vec<Release>> {
-    match releases_since(feed, asset_suffix(), None)? {
+    match releases_since_any(feed, asset_suffixes(), None)? {
         Listing::Changed(list, _) => Ok(list),
         Listing::Unchanged => Ok(Vec::new()),
     }
@@ -117,6 +117,13 @@ pub enum Listing {
 /// The recent releases with `suffix` picking each one's installer, unless they're unchanged
 /// since `etag` (from an earlier answer).
 pub fn releases_since(feed: &Feed, suffix: Option<&str>, etag: Option<&str>) -> Result<Listing> {
+    let one = [suffix.unwrap_or("")];
+    let suffixes: &[&str] = if suffix.is_some() { &one } else { &[] };
+    releases_since_any(feed, suffixes, etag)
+}
+
+/// [`releases_since`], picking the first matching asset suffix in preference order.
+fn releases_since_any(feed: &Feed, suffixes: &[&str], etag: Option<&str>) -> Result<Listing> {
     let mut req = Request::get(&feed.list, MAX_ANSWER)
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
@@ -138,7 +145,7 @@ pub fn releases_since(feed: &Feed, suffix: Option<&str>, etag: Option<&str>) -> 
         return Err(NetError::Protocol(format!("GitHub answered HTTP {}", resp.status)));
     }
     let etag = resp.header("ETag").filter(|t| t.len() < 200).map(str::to_string);
-    Ok(Listing::Changed(parse_from(feed, &String::from_utf8_lossy(&resp.body), suffix)?, etag))
+    Ok(Listing::Changed(parse_from_any(feed, &String::from_utf8_lossy(&resp.body), suffixes)?, etag))
 }
 
 /// The SHA-256 a `SHA256SUMS.txt` (as `sha256sum` writes it) gives `file`, in lowercase hex. A
@@ -175,11 +182,9 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// The checksum to hold `release`'s installer to: see [`expected_sum_with`], with the public keys
-/// MailCraft is built with.
+/// MailCraft is built with (enforcing Minisign signatures when keys are configured, else verifying
+/// against GitHub's asset digest or the release's `SHA256SUMS.txt`).
 pub fn expected_sum(release: &Release) -> Result<String> {
-    if signed::KEYS.is_empty() {
-        return Err(NetError::No("this build has no configured update key".into()));
-    }
     expected_sum_with(signed::KEYS, release)
 }
 
@@ -249,30 +254,38 @@ pub fn rate_limited(reset: Option<&str>, now: u64) -> String {
     )
 }
 
-/// The installer for this system among a release's files (by the end of its name), when there
-/// is one to offer: Linux and the BSDs install in many ways, so their users get the page.
-fn asset_suffix() -> Option<&'static str> {
+/// The candidate installer suffixes for this system in preference order, covering both the fork's
+/// managed archives (`.zip` / `.tar.gz`) and classic installers (`.msi` / `.dmg`).
+fn asset_suffixes() -> &'static [&'static str] {
     let exe_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
-    asset_suffix_for(exe_dir.is_some_and(|dir| mailcraft_store::location::portable_data(&dir).is_some()))
+    asset_suffixes_for(exe_dir.is_some_and(|dir| mailcraft_store::location::portable_data(&dir).is_some()))
 }
 
-/// [`asset_suffix`], for a portable copy or not: on Windows a portable copy is offered the
-/// portable `.zip`, as it updates itself from (issue #260: Check for updates offered it the
-/// `.msi`, which installs a second MailCraft in Program Files rather than updating this one).
-fn asset_suffix_for(portable: bool) -> Option<&'static str> {
+/// [`asset_suffixes`], for a portable copy or not: on Windows a portable copy prefers the portable
+/// `.zip`, non-portable prefers `.msi` or the fork's `.zip`; macOS matches `.zip` or `.dmg`; Linux
+/// matches the fork's `.tar.gz` archives.
+fn asset_suffixes_for(portable: bool) -> &'static [&'static str] {
     if cfg!(target_os = "windows") {
-        Some(match (portable, cfg!(target_arch = "aarch64"), cfg!(target_arch = "x86")) {
-            (true, true, _) => "-windows-arm64-portable.zip",
-            (true, _, true) => "-windows-x86-portable.zip",
-            (true, ..) => "-windows-x64-portable.zip",
-            (false, true, _) => "-windows-arm64.msi",
-            (false, _, true) => "-windows-x86.msi",
-            (false, ..) => "-windows-x64.msi",
-        })
+        match (portable, cfg!(target_arch = "aarch64"), cfg!(target_arch = "x86")) {
+            (true, true, _) => &["-windows-arm64-portable.zip", "-windows-arm64.zip"],
+            (true, _, true) => &["-windows-x86-portable.zip", "-windows-x86.zip"],
+            (true, ..) => &["-windows-x64-portable.zip", "-windows-x64.zip"],
+            (false, true, _) => &["-windows-arm64.msi", "-windows-arm64.zip"],
+            (false, _, true) => &["-windows-x86.msi", "-windows-x86.zip"],
+            (false, ..) => &["-windows-x64.msi", "-windows-x64.zip"],
+        }
     } else if cfg!(target_os = "macos") {
-        Some("-macos-universal.dmg")
+        &["-macos-universal.zip", "-macos-universal.dmg"]
+    } else if cfg!(target_os = "linux") {
+        if cfg!(target_arch = "aarch64") {
+            &["-linux-arm64.tar.gz", "-linux-aarch64.tar.gz"]
+        } else if cfg!(target_arch = "x86_64") {
+            &["-linux-x64.tar.gz", "-linux-x86_64.tar.gz"]
+        } else {
+            &[]
+        }
     } else {
-        None
+        &[]
     }
 }
 
@@ -295,6 +308,13 @@ pub fn parse(body: &str, suffix: Option<&str>) -> Result<Vec<Release>> {
 
 /// [`parse`] for a listing from `feed`: only addresses on its pages are kept.
 pub fn parse_from(feed: &Feed, body: &str, suffix: Option<&str>) -> Result<Vec<Release>> {
+    let one = [suffix.unwrap_or("")];
+    let suffixes: &[&str] = if suffix.is_some() { &one } else { &[] };
+    parse_from_any(feed, body, suffixes)
+}
+
+/// [`parse_from`], choosing the first asset matching any suffix in `suffixes` (in preference order).
+fn parse_from_any(feed: &Feed, body: &str, suffixes: &[&str]) -> Result<Vec<Release>> {
     let ours = |url: &str| feed.ours(url);
     let v: Value = serde_json::from_str(body).map_err(|e| NetError::Protocol(format!("GitHub's answer can't be read: {e}")))?;
     let list = v.as_array().ok_or_else(|| NetError::Protocol("GitHub's answer isn't a list of releases".into()))?;
@@ -316,7 +336,7 @@ pub fn parse_from(feed: &Feed, body: &str, suffix: Option<&str>) -> Result<Vec<R
             let url = text(a, "browser_download_url");
             feed.file_address(&tag, &text(a, "name")).filter(|own| *own == url)
         };
-        let installer = suffix.and_then(|s| assets.iter().find(|a| text(a, "name").ends_with(s)));
+        let installer = suffixes.iter().find_map(|s| assets.iter().find(|a| text(a, "name").ends_with(s)));
         let download = installer.and_then(address).unwrap_or_default();
         // GitHub records each file's SHA-256 as `"digest": "sha256:<hex>"`.
         let sha256 = installer
@@ -443,12 +463,17 @@ mod tests {
         assert_eq!((msi.sha256.as_str(), msi.size), ("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", 31_457_280));
         assert!(msi.sums.ends_with("/v0.21.0-test.19/SHA256SUMS.txt"));
         assert_eq!(expected_sum_with(&[], msi).unwrap(), msi.sha256);
-        assert!(expected_sum(msi).is_err());
+        assert!(expected_sum_with(&[signed::tests::KEY_A], msi).is_err(), "a build with a key refuses unsigned releases");
+        if signed::KEYS.is_empty() {
+            assert_eq!(expected_sum(msi).unwrap(), msi.sha256);
+        } else {
+            assert!(expected_sum(msi).is_err());
+        }
         let zip = &parse(body, Some("-windows-x64-portable.zip")).unwrap()[0];
         // What Check for updates offers: a portable copy, the portable .zip (#260: the .msi).
         if cfg!(all(windows, target_arch = "x86_64")) {
-            assert!(parse(body, asset_suffix_for(true)).unwrap()[0].download.ends_with("-windows-x64-portable.zip"));
-            assert!(parse(body, asset_suffix_for(false)).unwrap()[0].download.ends_with("-windows-x64.msi"));
+            assert!(parse_from_any(&Feed::github(), body, asset_suffixes_for(true)).unwrap()[0].download.ends_with("-windows-x64-portable.zip"));
+            assert!(parse_from_any(&Feed::github(), body, asset_suffixes_for(false)).unwrap()[0].download.ends_with("-windows-x64.msi"));
         }
         assert_eq!((zip.sha256.as_str(), zip.size), ("", 9), "a digest of another kind isn't taken");
         let sums = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  mailcraft-0.21.0-windows-x64.msi\n\
@@ -600,6 +625,39 @@ mod tests {
         assert_eq!(parse(served, Some("-linux-x86_64.tar.gz")).unwrap()[0].download, "", "GitHub's feed doesn't take a local file");
         if !cfg!(debug_assertions) {
             assert_eq!(Feed::current(), Feed::github(), "a release build reads no feed of its own");
+        }
+    }
+
+    #[test]
+    fn fork_release_assets_are_matched_per_platform() {
+        let base = "https://github.com/matvelloso/mailcraft/releases/download/v0.47.0";
+        let body = format!(
+            r#"[
+              {{"tag_name": "model-deadbeef", "draft": false, "prerelease": true, "html_url": "https://github.com/matvelloso/mailcraft/releases/tag/model-deadbeef", "assets": []}},
+              {{"tag_name": "v0.47.0", "draft": false, "prerelease": false,
+                "html_url": "https://github.com/matvelloso/mailcraft/releases/tag/v0.47.0",
+                "assets": [
+                  {{"name": "mailcraft-v0.47.0-macos-universal.zip", "size": 100, "browser_download_url": "{base}/mailcraft-v0.47.0-macos-universal.zip"}},
+                  {{"name": "mailcraft-v0.47.0-windows-x64.zip", "size": 200, "browser_download_url": "{base}/mailcraft-v0.47.0-windows-x64.zip"}},
+                  {{"name": "mailcraft-v0.47.0-windows-arm64.zip", "size": 201, "browser_download_url": "{base}/mailcraft-v0.47.0-windows-arm64.zip"}},
+                  {{"name": "mailcraft-v0.47.0-linux-x64.tar.gz", "size": 300, "browser_download_url": "{base}/mailcraft-v0.47.0-linux-x64.tar.gz"}},
+                  {{"name": "mailcraft-v0.47.0-linux-arm64.tar.gz", "size": 301, "browser_download_url": "{base}/mailcraft-v0.47.0-linux-arm64.tar.gz"}},
+                  {{"name": "SHA256SUMS.txt", "size": 50, "browser_download_url": "{base}/SHA256SUMS.txt"}}
+                ]}}
+            ]"#
+        );
+        // Non-app model-* tags are ignored, and each platform suffix resolves its archive + SHA256SUMS.txt.
+        for (suffixes, want) in [
+            (&["-macos-universal.zip", "-macos-universal.dmg"][..], "mailcraft-v0.47.0-macos-universal.zip"),
+            (&["-windows-x64.msi", "-windows-x64.zip"][..], "mailcraft-v0.47.0-windows-x64.zip"),
+            (&["-windows-arm64.msi", "-windows-arm64.zip"][..], "mailcraft-v0.47.0-windows-arm64.zip"),
+            (&["-linux-x64.tar.gz", "-linux-x86_64.tar.gz"][..], "mailcraft-v0.47.0-linux-x64.tar.gz"),
+            (&["-linux-arm64.tar.gz", "-linux-aarch64.tar.gz"][..], "mailcraft-v0.47.0-linux-arm64.tar.gz"),
+        ] {
+            let list = parse_from_any(&Feed::github(), &body, suffixes).unwrap();
+            assert_eq!(list.len(), 1);
+            assert!(list[0].download.ends_with(want), "{suffixes:?} -> {}", list[0].download);
+            assert_eq!(list[0].sums, format!("{base}/SHA256SUMS.txt"));
         }
     }
 

@@ -57,7 +57,7 @@ impl Packs {
                 continue;
             }
             let mut found = match fs::symlink_metadata(&path) {
-                Ok(m) if m.is_file() => match note_of(&path, file) {
+                Ok(m) if m.is_file() => match note_of(&self.crypto, &path, file) {
                     // A copy that can't be written (read-only, or on a share refusing writes)
                     // can't be the account's: the next name, if the folder takes one.
                     Some(found) if !fresh && can_write(&path) => Some(found),
@@ -133,11 +133,11 @@ fn can_write(path: &Path) -> bool {
 /// named `source` (whatever folder that was in then: the two may have moved together). Opened to
 /// read only; `None` for a file that isn't one, that's open elsewhere, or that wasn't closed
 /// properly.
-fn note_of(path: &Path, source: &str) -> Option<Found> {
+fn note_of(crypto: &crate::crypto::CryptoSlot, path: &Path, source: &str) -> Option<Found> {
     let db = redb::ReadOnlyDatabase::open(path).ok()?;
     let tx = db.begin_read().ok()?;
     let table = tx.open_table(FILES).ok()?;
-    let read = |key: &str| read_file(&tx, &table, key).ok().flatten().filter(|b| b.len() <= NOTE_MAX);
+    let read = |key: &str| read_file(&tx, &table, key, Some(crypto)).ok().flatten().filter(|b| b.len() <= NOTE_MAX);
     let note: serde_json::Value = serde_json::from_slice(&read(NOTE)?).ok()?;
     let seen = table.get(crate::SEEN_DOC).ok().flatten().is_some();
     let (owner, owner_path) = owner_of(&tx);

@@ -52,6 +52,7 @@ pub(crate) fn printable(text: &str) -> String {
 
 mod commands;
 mod mcp;
+mod storage;
 
 /// The organisation's profile on this computer (issue #245), its Microsoft registrations taken.
 fn organisation() -> mailcraft_engine::policy::Organisation {
@@ -80,7 +81,7 @@ struct Args {
 const SWITCHES: [&str; 6] = ["--headers", "--checked", "--help", "-h", "--version", "-V"];
 
 /// The options that take the word after them, whatever it starts with (`--body "--Riley"`).
-const OPTIONS: [&str; 22] = [
+const OPTIONS: [&str; 23] = [
     "--data",
     "--email",
     "--name",
@@ -103,6 +104,7 @@ const OPTIONS: [&str; 22] = [
     "--signature",
     "--from",
     "--attach",
+    "--mode",
 ];
 
 /// Whether `a` is one of the CLI's options or switches.
@@ -331,6 +333,7 @@ fn run() -> Result<(), String> {
         .ok_or("no data folder: pass --data DIR")?;
     // The same data files as the app: in Documents\MailCraft Files (or where they were moved),
     // or beside a folder given with --data, or a portable copy's.
+    let is_portable = portable.is_some();
     let files = match (args.opt("--data"), env_data, portable) {
         (None, None, None) => mailcraft_engine::store::location::files_dir(&root),
         _ => root.join(mailcraft_engine::store::location::FILES_FOLDER),
@@ -340,7 +343,10 @@ fn run() -> Result<(), String> {
     if args.positional(0).as_deref() == Some("mcp") {
         return mcp::serve(root, files);
     }
-    let store = open_store(&root, &files)?;
+    if args.positional(0).as_deref() == Some("storage") {
+        return storage::run(&root, &files, is_portable, &args);
+    }
+    let store = storage::open_packed(&root, &files, is_portable, true)?;
     tell_checks(&store);
     // Last out, however the command ends: the sync threads that hold the store are let go.
     let _sealed = SealOnExit(store.clone());
@@ -451,8 +457,9 @@ fn main() -> ExitCode {
 /// The data files at `files` for the data folder `root`. Folders from before that the app has
 /// open on the folder layout (`--sample`, or its data files failing to open) aren't brought in:
 /// it's closed first, as for a data file it has open.
+#[cfg(test)]
 fn open_store(root: &std::path::Path, files: &std::path::Path) -> Result<Store, String> {
-    Store::open_packed(root, files).map_err(|e| if e.is_open_elsewhere() { format!("{e}: close MailCraft first") } else { e.to_string() })
+    storage::open_packed(root, files, false, false)
 }
 
 /// A sender warning (`message.read`'s `warning`) said in a line.
@@ -568,7 +575,7 @@ mod tests {
     /// Every option the CLI reads is one `check` knows, with or without a value.
     #[test]
     fn every_option_read_is_known() {
-        for src in [include_str!("main.rs"), include_str!("commands.rs"), include_str!("commands/send.rs")] {
+        for src in [include_str!("main.rs"), include_str!("commands.rs"), include_str!("commands/send.rs"), include_str!("storage.rs")] {
             for (i, _) in src.match_indices("opt(\"--").chain(src.match_indices("number(\"--")).chain(src.match_indices("flag(\"--")) {
                 let name: String = src[i..].chars().skip_while(|c| *c != '-').take_while(|c| *c == '-' || c.is_ascii_alphanumeric()).collect();
                 assert!(is_known(&name), "{name} isn't in OPTIONS or SWITCHES");

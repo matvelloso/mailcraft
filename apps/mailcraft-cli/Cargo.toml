@@ -15,6 +15,9 @@ workspace = true
 name = "mailcraft-cli"
 path = "src/main.rs"
 
+[features]
+semantic = ["dep:mailcraft-semantic", "dep:aes-gcm", "dep:sha2", "dep:base64", "dep:rayon"]
+
 [dependencies]
 mailcraft-engine = { workspace = true }
 mailcraft-net = { workspace = true }
@@ -24,3 +27,11 @@ craft-mcp-server = { workspace = true }
 craft-control = { workspace = true, features = ["agents"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 iana-time-zone = "0.1"
+# Unlock encrypted local storage keys stored by MailCraft in the OS credential store.
+keyring = "4.2"
+# Optional local semantic search for MCP (Multilingual E5 Small, same encoder as desktop).
+mailcraft-semantic = { path = "../../tools/semantic-bench/encoder", optional = true }
+aes-gcm = { version = "0.10", optional = true }
+sha2 = { version = "0.10", optional = true }
+base64 = { version = "0.22", optional = true }
+rayon = { version = "1", optional = true }

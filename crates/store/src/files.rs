@@ -10,7 +10,10 @@ mod memory;
 /// Where the files live.
 #[derive(Clone, Debug)]
 pub(super) enum Files {
-    Disk,
+    Disk {
+        root: PathBuf,
+        crypto: crypto::CryptoSlot,
+    },
     /// Each account in one data file (`packed.rs`), the rest on disk.
     #[cfg(not(target_arch = "wasm32"))]
     Packed(Arc<packed::Packs>),
@@ -160,7 +163,18 @@ impl Files {
 
     pub(super) fn read(&self, p: &Path) -> io::Result<Vec<u8>> {
         match self {
-            Files::Disk => read_settled(p),
+            Files::Disk { root, crypto } => {
+                let raw = read_settled(p)?;
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crypto.read_bytes(crypto::CryptoSlot::domain_for(root, p), raw)
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = (root, crypto);
+                    Ok(raw)
+                }
+            }
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.read(p),
             Files::Memory(m, _) => Files::with(m, |m| m.get(p).cloned().ok_or_else(not_found)),
@@ -174,7 +188,18 @@ impl Files {
 
     pub(super) fn write(&self, p: &Path, bytes: &[u8]) -> Result<()> {
         match self {
-            Files::Disk => write_atomic(p, bytes),
+            Files::Disk { root, crypto } => {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let data = crypto.write_bytes(crypto::CryptoSlot::domain_for(root, p), bytes).map_err(io_err(p))?;
+                    write_atomic(p, &data)
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let _ = (root, crypto);
+                    write_atomic(p, bytes)
+                }
+            }
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.write(p, bytes),
             Files::Memory(m, _) => {
@@ -346,7 +371,7 @@ impl Files {
 
     pub(super) fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         match self {
-            Files::Disk => atomic::rename(from, to),
+            Files::Disk { .. } => atomic::rename(from, to),
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.rename(from, to),
             Files::Memory(m, _) => {
@@ -378,7 +403,7 @@ impl Files {
 
     pub(super) fn remove_file(&self, p: &Path) -> io::Result<()> {
         match self {
-            Files::Disk => fs::remove_file(p),
+            Files::Disk { .. } => fs::remove_file(p),
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.remove_file(p),
             Files::Memory(m, _) => {
@@ -395,7 +420,7 @@ impl Files {
 
     pub(super) fn remove_dir_all(&self, p: &Path) -> io::Result<()> {
         match self {
-            Files::Disk => fs::remove_dir_all(p),
+            Files::Disk { .. } => fs::remove_dir_all(p),
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.remove_dir_all(p),
             Files::Memory(m, _) => {
@@ -421,7 +446,7 @@ impl Files {
 
     pub(super) fn is_file(&self, p: &Path) -> bool {
         match self {
-            Files::Disk => p.is_file(),
+            Files::Disk { .. } => p.is_file(),
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.is_file(p),
             Files::Memory(m, _) => Files::with(m, |m| m.contains_key(p)),
@@ -431,7 +456,7 @@ impl Files {
 
     pub(super) fn exists(&self, p: &Path) -> bool {
         match self {
-            Files::Disk => p.exists(),
+            Files::Disk { .. } => p.exists(),
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.exists(p),
             Files::Memory(m, _) => Files::with(m, |m| under(m, p).next().is_some()),
@@ -444,7 +469,7 @@ impl Files {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.list(dir),
-            Files::Disk => {
+            Files::Disk { .. } => {
                 let Ok(rd) = fs::read_dir(dir) else { return Vec::new() };
                 rd.filter_map(|e| e.ok())
                     .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
@@ -461,7 +486,7 @@ impl Files {
     /// Every file under a folder, at any depth.
     pub(super) fn walk(&self, dir: &Path) -> Vec<PathBuf> {
         match self {
-            Files::Disk => {
+            Files::Disk { .. } => {
                 let mut out = Vec::new();
                 disk_files(dir, 0, &mut |e| out.push(e.path()));
                 out
@@ -481,7 +506,7 @@ impl Files {
             bytes
         };
         match self {
-            Files::Disk => disk(),
+            Files::Disk { .. } => disk(),
             #[cfg(not(target_arch = "wasm32"))]
             Files::Packed(x) => x.size(dir).unwrap_or_else(disk),
             Files::Memory(m, _) => Files::with(m, |m| entries_under(m, dir).map(|(_, v)| v.len() as u64).fold(0u64, u64::saturating_add)),

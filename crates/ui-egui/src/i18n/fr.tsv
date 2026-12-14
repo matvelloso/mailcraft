@@ -2713,3 +2713,26 @@ count	occurrences	occurrences
 	Clear semantic index	Effacer l’index sémantique
 	Memory only	En mémoire uniquement
 	No keyword matches.	Aucun résultat pour ces mots-clés.
+	Action: {action}	Action : {action}
+	Create draft	Créer un brouillon
+	Delete draft	Supprimer le brouillon
+	Disable encryption	Désactiver le chiffrement
+	Draft reply	Rédiger une réponse en brouillon
+	Encrypt storage	Chiffrer le stockage
+	Encrypted with AES-256-GCM (environment key).	Chiffré avec AES-256-GCM (clé d'environnement).
+	Encrypted with AES-256-GCM (keychain).	Chiffré avec AES-256-GCM (trousseau).
+	Encrypted with AES-256-GCM (locked).	Chiffré avec AES-256-GCM (verrouillé).
+	Encrypted with AES-256-GCM (passphrase).	Chiffré avec AES-256-GCM (phrase secrète).
+	Folder: {folder}	Dossier : {folder}
+	Local storage encryption disabled.	Chiffrement du stockage local désactivé.
+	Local storage encryption key rotated.	Clé de chiffrement du stockage local renouvelée.
+	Local storage is now encrypted with AES-256-GCM.	Le stockage local est maintenant chiffré avec AES-256-GCM.
+	Name: “{name}”	Nom : « {name} »
+	Off: local mail, calendar, contacts and search index are stored unencrypted.	Désactivé : le courrier, le calendrier, les contacts et l'index de recherche locaux sont stockés sans chiffrement.
+	Organize messages	Organiser les messages
+	Rotate key	Renouveler la clé
+	Send mail	Envoyer un message
+	Storage encryption	Chiffrement du stockage
+	Storage encryption status	État du chiffrement du stockage
+	Subject: “{subject}”	Objet : « {subject} »
+	Update draft	Mettre à jour le brouillon

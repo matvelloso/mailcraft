@@ -380,7 +380,7 @@ impl Session {
     }
 
     /// A query as typed, made the user's: categories named, dates where the user is.
-    fn query_of(&self, q: &str) -> Query {
+    pub(crate) fn query_of(&self, q: &str) -> Query {
         let mut query = Query::parse(q);
         // `category:Work` means the Work category's keyword (`$label2`).
         // `is:categorized` means one of the categories.

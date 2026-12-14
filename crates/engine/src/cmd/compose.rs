@@ -83,6 +83,38 @@ pub(super) fn commands() -> Vec<CommandSpec> {
             s.edit_draft(&key)
         })
         .params(r#"{"key": string (a message in Drafts)}"#),
+        CommandSpec::new("draft.create", "Create draft", "Drafts", |s, v| s.draft_create(v))
+            .params(r#"{"account"?: string, "to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "body"?: string, "marks"?: bool, "from"?: string, "replyTo"?: string, "importance"?: "high"|"normal"|"low", "readReceipt"?: bool, "sendAfter"?: number, "open"?: bool (keep open in compose pane; default false)}"#)
+            .when(has_account),
+        CommandSpec::new("draft.reply", "Draft reply", "Drafts", |s, v| {
+            let key = parse_key(v).ok_or_else(|| CmdError::Params("`key` is required (account:validity:uid:folder)".into()))?;
+            let mode = match p::str(v, "mode").unwrap_or("reply") {
+                "reply" => ReplyMode::Reply,
+                "replyAll" => ReplyMode::ReplyAll,
+                "forward" => ReplyMode::Forward,
+                other => return Err(CmdError::Params(format!("`mode` is reply, replyAll or forward, not `{other}`"))),
+            };
+            s.draft_reply(&key, mode, v)
+        })
+        .params(r#"{"key": string (the message to answer or forward), "mode"?: "reply"|"replyAll"|"forward", "body"?: string (inserted above the quote), "marks"?: bool, "to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "from"?: string, "replyTo"?: string, "importance"?: "high"|"normal"|"low", "readReceipt"?: bool, "sendAfter"?: number, "open"?: bool}"#),
+        CommandSpec::new("draft.update", "Update draft", "Drafts", |s, v| {
+            let key = parse_key(v).ok_or_else(|| CmdError::Params("`key` is required (account:validity:uid:folder)".into()))?;
+            s.draft_update(&key, v)
+        })
+        .params(r#"{"key": string (a message in Drafts), "to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "body"?: string, "marks"?: bool, "from"?: string, "replyTo"?: string, "importance"?: "high"|"normal"|"low", "readReceipt"?: bool, "sendAfter"?: number, "open"?: bool}"#),
+        CommandSpec::new("draft.delete", "Delete draft", "Drafts", |s, v| {
+            let key = parse_key(v).ok_or_else(|| CmdError::Params("`key` is required (account:validity:uid:folder)".into()))?;
+            s.draft_delete(&key, p::bool(v, "permanent").unwrap_or(false))
+        })
+        .params(r#"{"key": string (a message in Drafts), "permanent"?: bool}"#)
+        .asks_when(|s, v| {
+            p::bool(v, "permanent").unwrap_or(false)
+                || parse_key(v).is_some_and(|k| s.account(&k.account).and_then(|a| a.folder(FolderRole::Trash)).is_none())
+        }),
+        CommandSpec::new("draft.send", "Send mail", "Message", |s, v| s.draft_send(v))
+            .params(r#"{"key"?: string (an existing draft in Drafts to send), "account"?: string, "to"?: string, "cc"?: string, "bcc"?: string, "subject"?: string, "body"?: string, "marks"?: bool, "from"?: string, "replyTo"?: string, "importance"?: "high"|"normal"|"low", "readReceipt"?: bool, "sendAfter"?: number, "allowEmptySubject"?: bool, "checked"?: bool}"#)
+            .when(has_account)
+            .asks(),
         CommandSpec::new("compose.removeAttachment", "Remove attachment", "Message › Insert", remove_attachment).params(r#"{"index": number}"#).when(has_compose),
         CommandSpec::new("compose.saveAttachment", "Save attachment", "Message › Insert", save_compose_attachment)
             .params(r#"{"index": number, "path": string, "open"?: bool (saved to be opened by another app: never a file that runs code)}"#)

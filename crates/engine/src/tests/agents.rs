@@ -229,3 +229,145 @@ fn deleting_without_telling_is_asked_when_the_server_tells() {
     s.accounts.iter_mut().filter(|a| a.config.id == id).for_each(|a| a.config.graph = Some("https://graph.microsoft.com/v1.0".into()));
     assert!(asks(&s, quietly), "Exchange tells them itself");
 }
+
+#[test]
+fn expanded_read_tools_and_hidden_account_isolation() {
+    let mut s = sample_session("agents-expanded");
+    let other = s.run("account.add", &json!({"email": "riley@other.example", "password": "pw"})).unwrap()["account"].as_str().unwrap().to_string();
+    s.run("folder.open", &json!({"account": "sample", "folder": "Projects"})).unwrap();
+    let before = shown(&mut s);
+    s.take_jobs();
+
+    // Thread, attachment preview, drafts, outbox.
+    let by_text = s.agent_read("search_mail", &json!({"query": "ambience"})).unwrap();
+    let key = by_text["messages"][0]["key"].as_str().unwrap().to_string();
+    let thread = s.agent_read("read_thread", &json!({"key": key})).unwrap();
+    assert!(thread["total"].as_u64().unwrap() >= 1, "{thread}");
+    let preview = s.agent_read("preview_attachment", &json!({"key": key, "index": 0})).unwrap();
+    assert!(preview["text"].as_str().is_some_and(|t| t.contains("BEGIN:VCALENDAR")), "{preview}");
+
+    let drafts = s.agent_read("list_drafts", &json!({})).unwrap();
+    assert!(drafts["drafts"].is_array(), "{drafts}");
+    let outbox = s.agent_read("list_outbox", &json!({})).unwrap();
+    assert!(outbox["items"].is_array(), "{outbox}");
+
+    // Calendar, search_events, free time, reminders, task lists, contacts, notes.
+    let cals = s.agent_read("list_calendars", &json!({})).unwrap();
+    assert!(!cals["calendars"].as_array().unwrap().is_empty(), "{cals}");
+    let found_ev = s.agent_read("search_events", &json!({"query": "Sound mix"})).unwrap();
+    assert!(!found_ev["events"].as_array().unwrap().is_empty(), "{found_ev}");
+    let day = |t: i64| {
+        let (y, m, d) = mailcraft_model::dates::civil_from_days(s.clock.local_day(t));
+        format!("{y:04}-{m:02}-{d:02}")
+    };
+    let free = s.agent_read("find_free_time", &json!({"from": day(NOW), "to": day(NOW + 5 * 86_400), "minutes": 30})).unwrap();
+    assert!(free["slots"].is_array(), "{free}");
+    let reminders = s.agent_read("list_reminders", &json!({})).unwrap();
+    assert!(reminders["reminders"].is_array(), "{reminders}");
+    let task_lists = s.agent_read("list_task_lists", &json!({})).unwrap();
+    assert!(task_lists["lists"].is_array(), "{task_lists}");
+    let contacts = s.agent_read("list_contacts", &json!({})).unwrap();
+    assert!(contacts["contacts"].is_array(), "{contacts}");
+    let notes = s.agent_read("list_notes", &json!({})).unwrap();
+    assert!(notes["notes"].is_array(), "{notes}");
+
+    // Rules, search folders, categories, junk lists, storage status.
+    let rules = s.agent_read("list_rules", &json!({})).unwrap();
+    assert!(rules["rules"].is_array(), "{rules}");
+    let sf = s.agent_read("list_search_folders", &json!({})).unwrap();
+    assert!(sf["searchFolders"].is_array(), "{sf}");
+    let cats = s.agent_read("list_categories", &json!({})).unwrap();
+    assert!(cats["categories"].is_array(), "{cats}");
+    let junk = s.agent_read("list_junk_lists", &json!({})).unwrap();
+    assert!(junk["blocked"].is_array() && junk["safe"].is_array(), "{junk}");
+    let storage = s.agent_read("storage_status", &json!({})).unwrap();
+    assert_eq!(storage["encryption"]["enabled"], false, "{storage}");
+
+    // Semantic snapshot collects mail + PIM items cleanly without mutating UI state.
+    let snap = s.agent_semantic_snapshot(&json!({"query": "sound mix", "sources": ["all"]}), true).unwrap();
+    assert!(!snap.candidates.is_empty() && !snap.pim_items.is_empty());
+
+    assert_eq!(shown(&mut s), before, "all new read tools must leave UI state untouched");
+    assert!(s.take_jobs().is_empty(), "all new read tools must trigger zero network jobs");
+
+    // Hide `sample`: every new tool and semantic snapshot must exclude it completely.
+    s.run("options.agentsAccount", &json!({"account": "sample", "on": false})).unwrap();
+    assert!(s.agent_read("read_thread", &json!({"key": key})).is_err());
+    assert!(s.agent_read("preview_attachment", &json!({"key": key, "index": 0})).is_err());
+    assert!(s.agent_read("list_calendars", &json!({})).unwrap()["calendars"].as_array().unwrap().iter().all(|c| c["account"] != "sample"));
+    assert!(s.agent_read("search_events", &json!({"query": "Sound mix"})).unwrap()["events"].as_array().unwrap().is_empty());
+    assert!(s.agent_read("list_contacts", &json!({})).unwrap()["contacts"].as_array().unwrap().iter().all(|c| c["account"] != "sample"));
+    assert!(s.agent_read("list_notes", &json!({})).unwrap()["notes"].as_array().unwrap().iter().all(|n| n["account"] != "sample"));
+    assert!(s.agent_read("storage_status", &json!({})).unwrap()["accounts"].as_array().unwrap().iter().all(|a| a["account"] == other));
+    let hidden_snap = s.agent_semantic_snapshot(&json!({"query": "sound mix", "sources": ["all"]}), true).unwrap();
+    assert!(hidden_snap.candidates.iter().all(|(m, _)| m.key.account != "sample"));
+    assert!(hidden_snap.pim_items.iter().all(|p| p.account != "sample"));
+}
+
+#[test]
+fn atomic_drafts_organize_and_rules_preserve_user_state() {
+    let mut s = sample_session("agents-atomic");
+    s.run("folder.open", &json!({"account": "sample", "folder": "Projects"})).unwrap();
+    // User is actively writing an unrelated compose!
+    s.run("mail.new", &json!({"account": "sample", "to": "user@example.com"})).unwrap();
+    s.run("compose.update", &json!({"subject": "User WIP", "body": "Do not clobber"})).unwrap();
+    let user_compose_id = s.compose.as_ref().unwrap().id;
+    let projects_list: Vec<String> = s.list.iter().map(|m| m.key.to_id()).collect();
+
+    // 1. Create a draft atomically without clobbering user's compose.
+    let created =
+        s.run("draft.create", &json!({"account": "sample", "to": "zoe@studio.example", "subject": "Draft 1", "body": "Hello Zoe"})).unwrap();
+    let draft_key = created["key"].as_str().expect("local draft key").to_string();
+    assert_eq!(s.compose.as_ref().unwrap().id, user_compose_id);
+    assert_eq!(s.compose.as_ref().unwrap().subject, "User WIP");
+
+    // 2. Update that draft atomically.
+    let updated = s.run("draft.update", &json!({"key": draft_key, "subject": "Draft 1 (rev 2)", "body": "Updated body"})).unwrap();
+    let draft_key_v2 = updated["key"].as_str().expect("updated draft key").to_string();
+    let read_draft = s.agent_read("read_message", &json!({"key": draft_key_v2})).unwrap();
+    assert_eq!(read_draft["subject"], "Draft 1 (rev 2)");
+    assert!(read_draft["text"].as_str().unwrap().contains("Updated body"));
+    assert_eq!(s.compose.as_ref().unwrap().subject, "User WIP");
+
+    // 3. Reply draft against an Inbox message (NOT on screen — Projects is open!).
+    let inbox_msg_key = s.agent_read("list_messages", &json!({"account": "sample", "folder": "INBOX", "limit": 1})).unwrap()["messages"][0]["key"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let replied = s.run("draft.reply", &json!({"key": inbox_msg_key, "mode": "reply", "body": "Looks great!"})).unwrap();
+    let reply_key = replied["key"].as_str().expect("reply draft key").to_string();
+    let reply_body = s.agent_read("read_message", &json!({"key": reply_key})).unwrap();
+    assert!(reply_body["text"].as_str().unwrap().contains("Looks great!"), "{reply_body}");
+    assert_eq!(s.compose.as_ref().unwrap().subject, "User WIP");
+
+    // 4. Send the updated draft atomically (must be marked `.asks()` in registry!).
+    let send_asks = s.registry().get("draft.send").and_then(|c| c.asks).expect("draft.send must ask");
+    assert!(send_asks(&s, &json!({"key": draft_key_v2})));
+    let sent = s.run("draft.send", &json!({"key": draft_key_v2, "checked": true})).unwrap();
+    assert!(sent.get("sent").is_some(), "{sent}");
+    assert_eq!(s.compose.as_ref().unwrap().subject, "User WIP");
+
+    // 5. Delete the reply draft (consent check: false for trash move, true for permanent).
+    let del_draft_asks = s.registry().get("draft.delete").and_then(|c| c.asks).expect("draft.delete asks_when");
+    assert!(!del_draft_asks(&s, &json!({"key": reply_key})));
+    assert!(del_draft_asks(&s, &json!({"key": reply_key, "permanent": true})));
+    s.run("draft.delete", &json!({"key": reply_key})).unwrap();
+
+    // 6. Organize an Inbox message while Projects is open (must not disturb Projects list!).
+    s.run("mail.organize", &json!({"keys": [inbox_msg_key], "action": "flag"})).unwrap();
+    let org_asks = s.registry().get("mail.organize").and_then(|c| c.asks).expect("mail.organize asks_when");
+    assert!(!org_asks(&s, &json!({"keys": [inbox_msg_key], "action": "archive"})));
+    assert!(!org_asks(&s, &json!({"keys": [inbox_msg_key], "action": "delete"})));
+    assert!(org_asks(&s, &json!({"keys": [inbox_msg_key], "action": "delete", "permanent": true})));
+    let after_projects_list: Vec<String> = s.list.iter().map(|m| m.key.to_id()).collect();
+    assert_eq!(after_projects_list, projects_list, "Projects view list stays intact");
+    assert_eq!(s.compose.as_ref().unwrap().subject, "User WIP");
+
+    // 7. rules.add + rules.update + storage.status.
+    s.run("rules.add", &json!({"rule": {"name": "Auto flag", "conditions": [{"if": "subject", "value": "poster"}], "actions": [{"do": "flag"}]}}))
+        .unwrap();
+    s.run("rules.update", &json!({"index": 0, "enabled": false})).unwrap();
+    assert!(!s.rules[0].enabled);
+    let st = s.run("storage.status", &json!({})).unwrap();
+    assert_eq!(st["encryption"]["enabled"], false);
+}

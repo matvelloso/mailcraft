@@ -16,6 +16,8 @@ use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+mod semantic;
+
 use craft_control::agents::{
     CONNECTION_FILE, Connection, PROBE_TIMEOUT, TOKEN_FILE, probe, read_connection, remove_connection, remove_stale_connection, write_connection,
 };
@@ -61,7 +63,7 @@ impl Protocol for Mail {
         let command = params.get("command").and_then(Value::as_str).unwrap_or_default();
         let what = if method == "engine.execute" { format!("`{method}` ({command})") } else { format!("`{method}`") };
         let effect = if method == "engine.execute" { Effect::Changes } else { Effect::ReadsOnly };
-        Summary { what, effect, command: None, steps: None, long: method == "engine.execute" }
+        Summary { what, effect, command: None, steps: None, long: matches!(method, "engine.execute" | "agents.semantic") }
     }
     fn document(&self) -> &'static str {
         "mailbox"
@@ -76,7 +78,7 @@ impl Protocol for Mail {
         "docs/mcp.md"
     }
     fn capabilities(&self) -> Value {
-        json!({"methods": ["agents.read", "engine.commands", "engine.execute", "ui.inspect", "ui.screenshot"]})
+        json!({"methods": ["agents.read", "agents.semantic", "engine.commands", "engine.execute", "ui.inspect", "ui.screenshot"]})
     }
 }
 
@@ -96,6 +98,8 @@ pub(crate) struct Channel {
     asking: Vec<(u64, ControlRequest, Instant)>,
     /// Pictures of the window asked for and not taken yet.
     shots: Arc<AtomicUsize>,
+    /// Dedicated background worker for off-thread MCP semantic search.
+    semantic: Option<semantic::SemanticWorker>,
     /// It couldn't listen: not tried again until the setting changes.
     failed: bool,
 }
@@ -116,7 +120,7 @@ impl Channel {
                 }
             }
         }
-        Channel { dir, listening: None, asking: Vec::new(), shots: Arc::default(), failed: false }
+        Channel { dir, listening: None, asking: Vec::new(), shots: Arc::default(), semantic: None, failed: false }
     }
 
     /// Each frame: listening as the setting says, requests handed to the window, answers sent.
@@ -141,6 +145,24 @@ impl Channel {
                 continue;
             }
             req.started.store(true, Ordering::Release);
+            if req.method == "agents.semantic" {
+                let args = req.params.get("args").cloned().unwrap_or_else(|| json!({}));
+                let default_all = req.params.get("defaultAll").and_then(Value::as_bool).unwrap_or(true);
+                match app.agent_semantic_prepare(&args, default_all) {
+                    Ok(snapshot) => {
+                        if self.semantic.is_none() {
+                            self.semantic = semantic::SemanticWorker::new();
+                        }
+                        if let Some(worker) = &self.semantic {
+                            worker.submit(snapshot, req);
+                        } else {
+                            reply(&req, Err("semantic search worker could not start".into()));
+                        }
+                    }
+                    Err(e) => reply(&req, Err(e)),
+                }
+                continue;
+            }
             if req.method == "ui.screenshot" {
                 if self.shots.load(Ordering::Acquire) >= SHOTS_MAX {
                     reply(&req, Err("too many pictures of the window are waiting".into()));
