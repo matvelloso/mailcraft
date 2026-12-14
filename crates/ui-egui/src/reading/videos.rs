@@ -39,7 +39,7 @@ enum Stage {
 
 /// Work asked for in a frame, not handed to a lane yet.
 enum Job {
-    File { store: Store, name: String },
+    File { store: Box<Store>, name: String },
     Frame { png: Vec<u8>, limit: u32 },
 }
 
@@ -75,7 +75,7 @@ impl Videos {
             });
         }
         let Some(store) = store else { return Some(None) };
-        self.ask(id, || Job::File { store: store.clone(), name: name.to_string() });
+        self.ask(id, || Job::File { store: Box::new(store.clone()), name: name.to_string() });
         None
     }
 
