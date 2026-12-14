@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn only_plain_file_names_are_downloaded_to() {
-        let base = "https://github.com/ZIDAN44/mailcraft/releases/download/v0.21.0-test.19/";
+        let base = "https://github.com/matvelloso/mailcraft/releases/download/v0.21.0-test.19/";
         assert_eq!(file_name(&format!("{base}mailcraft-0.21.0-windows-x64.msi")), Some("mailcraft-0.21.0-windows-x64.msi"));
         for bad in ["", "..", ".hidden.msi", "a%2F..%2Fb.msi", "x?y=1", "spaces in.msi"] {
             assert_eq!(file_name(&format!("{base}{bad}")), None, "{bad}");

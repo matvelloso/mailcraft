@@ -701,7 +701,8 @@ fn a_room_is_picked_from_those_the_server_lists() {
 #[test]
 fn all_together_shows_the_time_taken() {
     let (mut a, ctx, _) = with_ana("schedule-taken");
-    let out = sized_frame(&ctx, &mut a, windows::layout::SIZE.with(std::cell::Cell::get), vec![]);
+    // Leave room for the evening hours alongside the module rail.
+    let out = sized_frame(&ctx, &mut a, egui::vec2(1500.0, 800.0), vec![]);
     let drawn = texts_in(&out.shapes);
     let y = at(&drawn, "All together").center().y;
     let busy = a.ui.tokens.accent.gamma_multiply(0.75);

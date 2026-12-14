@@ -13,11 +13,17 @@ default-run = "mailcraft"
 workspace = true
 
 [features]
+semantic = ["dep:mailcraft-semantic", "dep:aes-gcm", "dep:sha2", "dep:base64", "dep:rayon"]
 # `--cmd 'screens.dialog={"i":N}'` opens dialog N of every dialog, for screenshots
 # (`cargo build -p mailcraft --features screens`). Releases build with no features, so without it.
 screens = ["mailcraft-ui-egui/screens"]
 
 [dependencies]
+mailcraft-semantic = { path = "../../tools/semantic-bench/encoder", optional = true }
+aes-gcm = { version = "0.10", optional = true }
+sha2 = { version = "0.10", optional = true }
+base64 = { version = "0.22", optional = true }
+rayon = { version = "1", optional = true }
 # The update's file flushed as the cache's are (a plain flush where a Mac refuses the full one).
 craft-atomic = { workspace = true }
 # A close of the window quits a Mac through `terminate:` (craft-libs' craft-quit); it does nothing

@@ -25,12 +25,12 @@
    0 e8eaed on 25282c  Danke, Ben
 
 ## hebrew, light
- 724 1f2328 on eaf2fa  שם
- 724 1f2328 on ffffff  זואי פארק
+ 662 1f2328 on eaf2fa  שם
+ 662 1f2328 on ffffff  זואי פארק
 
 ## hebrew, dark
- 724 e8eaed on 2c3c4d  שם
- 724 e8eaed on 25282c  זואי פארק
+ 662 e8eaed on 2c3c4d  שם
+ 662 e8eaed on 25282c  זואי פארק
 
 ## help-desk, light
    0 1f2328 on ffffff  Ticket 88 was changed by Zoe Park
@@ -49,22 +49,22 @@
   65 e8eaed on 25282c  1 250,00
 
 ## newsletter, light
- 304 222222 on eef6ff  Winter show
-  78 1f2328 on eef6ff  Opening
- 377 1f2328 on ffffff  Talk
-  78 1f2328 on eef6ff  Friday at seven
- 377 1f2328 on ffffff  Saturday at noon
- 272 444444 on eef6ff  You get this as a member.
- 400 0e7c86 on eef6ff  Unsubscribe
+ 273 222222 on eef6ff  Winter show
+  47 1f2328 on eef6ff  Opening
+ 346 1f2328 on ffffff  Talk
+  47 1f2328 on eef6ff  Friday at seven
+ 346 1f2328 on ffffff  Saturday at noon
+ 241 444444 on eef6ff  You get this as a member.
+ 369 0e65b4 on eef6ff  Unsubscribe
 
 ## newsletter, dark
- 304 e8eaed on 2b3b4d  Winter show
-  78 e8eaed on 2b3b4d  Opening
- 377 e8eaed on 25282c  Talk
-  78 e8eaed on 2b3b4d  Friday at seven
- 377 e8eaed on 25282c  Saturday at noon
- 272 999999 on 2b3b4d  You get this as a member.
- 400 3fb8c4 on 2b3b4d  Unsubscribe
+ 273 e8eaed on 2b3b4d  Winter show
+  47 e8eaed on 2b3b4d  Opening
+ 346 e8eaed on 25282c  Talk
+  47 e8eaed on 2b3b4d  Friday at seven
+ 346 e8eaed on 25282c  Saturday at noon
+ 241 999999 on 2b3b4d  You get this as a member.
+ 369 80c3ff on 2b3b4d  Unsubscribe
 
 ## notices, light
    0 1f2328 on ffffff  Build 412 finished.
@@ -115,20 +115,20 @@
    0 e8eaed on 25282c  Thursday at ten?
 
 ## receipt, light
-  74 ffffff on 7f54b3  Thank you for your order
-  74 636363 on ffffff  Print, A2
- 622 636363 on ffffff  24.00
-  74 1f2328 on ffffff  Total
- 622 1f2328 on ffffff  29.50
- 330 000000 on ff9900  View order
+  43 ffffff on 7f54b3  Thank you for your order
+  43 636363 on ffffff  Print, A2
+ 591 636363 on ffffff  24.00
+  43 1f2328 on ffffff  Total
+ 591 1f2328 on ffffff  29.50
+ 299 000000 on ff9900  View order
 
 ## receipt, dark
-  74 ffffff on 7f54b3  Thank you for your order
-  74 b8b8b8 on 25282c  Print, A2
- 622 b8b8b8 on 25282c  24.00
-  74 e8eaed on 25282c  Total
- 622 e8eaed on 25282c  29.50
- 330 000000 on ff9900  View order
+  43 ffffff on 7f54b3  Thank you for your order
+  43 b8b8b8 on 25282c  Print, A2
+ 591 b8b8b8 on 25282c  24.00
+  43 e8eaed on 25282c  Total
+ 591 e8eaed on 25282c  29.50
+ 299 000000 on ff9900  View order
 
 ## spreadsheet, light
    0 1f2328 on ffffff  Numbers below.
@@ -158,7 +158,7 @@
    6 1f2328 on eaf2fa  Name
   26 1f2328 on ffffff  Zoe Park
    6 1f2328 on eaf2fa  Email
-  26 0e7c86 on ffffff  zoe@studio.example
+  26 0e65b4 on ffffff  zoe@studio.example
    8 1f2328 on eeeeee  Please complete the section below
    6 1f2328 on eaf2fa  Passengers
   26 1f2328 on ffffff  8
@@ -167,21 +167,21 @@
    6 e8eaed on 2c3c4d  Name
   26 e8eaed on 25282c  Zoe Park
    6 e8eaed on 2c3c4d  Email
-  26 3fb8c4 on 25282c  zoe@studio.example
+  26 80c3ff on 25282c  zoe@studio.example
    8 e8eaed on 35383c  Please complete the section below
    6 e8eaed on 2c3c4d  Passengers
   26 e8eaed on 25282c  8
 
 ## word-table, light
   65 333333 on eef2f3  The release has these requests:
- 104 333333 on c0c0c0  Key
- 284 333333 on c0c0c0  Summary
- 488 333333 on c0c0c0  Assignee
- 600 333333 on c0c0c0  Status
+  99 333333 on c0c0c0  Key
+ 258 333333 on c0c0c0  Summary
+ 441 333333 on c0c0c0  Assignee
+ 543 333333 on c0c0c0  Status
   72 333333 on eef2f3  REQ-4815
- 575 333333 on eef2f3  In review
- 171 333333 on eef2f3  Move the nightly export to the new storage and keep a week of copies
- 465 333333 on eef2f3  Zoe Park (4815162)
+ 524 333333 on eef2f3  In review
+ 160 333333 on eef2f3  Move the nightly export to the new storage and keep a week of copies
+ 425 333333 on eef2f3  Zoe Park (4815162)
   65 333333 on eef2f3  The payment's identifier, as the bank gave it:
   72 ffffff on 336eb2  Item
  140 ffffff on 336eb2  Payment identifier
@@ -192,14 +192,14 @@
 
 ## word-table, dark
   65 e8eaed on 33363a  The release has these requests:
- 104 e8eaed on 505357  Key
- 284 e8eaed on 505357  Summary
- 488 e8eaed on 505357  Assignee
- 600 e8eaed on 505357  Status
+  99 e8eaed on 505357  Key
+ 258 e8eaed on 505357  Summary
+ 441 e8eaed on 505357  Assignee
+ 543 e8eaed on 505357  Status
   72 e8eaed on 33363a  REQ-4815
- 575 e8eaed on 33363a  In review
- 171 e8eaed on 33363a  Move the nightly export to the new storage and keep a week of copies
- 465 e8eaed on 33363a  Zoe Park (4815162)
+ 524 e8eaed on 33363a  In review
+ 160 e8eaed on 33363a  Move the nightly export to the new storage and keep a week of copies
+ 425 e8eaed on 33363a  Zoe Park (4815162)
   65 e8eaed on 33363a  The payment's identifier, as the bank gave it:
   72 ffffff on 336eb2  Item
  140 ffffff on 336eb2  Payment identifier

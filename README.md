@@ -1,69 +1,81 @@
-<h1 align="center">MailCraft</h1>
+# MailCraft · matvelloso fork
 
-<p align="center">
-  <b>Local-first email: an open-source, clean-room alternative to Microsoft Outlook, written in Rust.</b><br>
-  <i>By Zinadin Zidan and the MailCraft contributors.</i>
-</p>
+This is an independent fork of [ZIDAN44/mailcraft](https://github.com/ZIDAN44/mailcraft), created by **Zinadin Zidan and the MailCraft contributors**. They built the Rust mail engine, account sync, offline storage, calendar and desktop interface that make this fork possible. The [original project](https://mailcraft.dev) maintains its own downloads, roadmap and support channels.
 
-<p align="center">
-  <a href="https://github.com/ZIDAN44/mailcraft/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ZIDAN44/mailcraft/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="License: MIT OR Apache-2.0" src="https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-0e7c86?style=flat-square">
-</p>
+This fork focuses on an Outlook-style desktop layout, private multilingual search and a simpler way to install a specific build on Windows, macOS or Linux.
 
-<p align="center">
-  <a href="https://mailcraft.dev">mailcraft.dev</a> · <a href="https://mailcraft.dev/#download">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="ROADMAP.md">Roadmap</a>
-</p>
+[Try the sample inbox](#try-the-sample-inbox) · [Install a release](#install-a-release) · [How semantic search works](docs/semantic-search.md) · [Release guide](docs/fork-releases.md)
 
-<p align="center">
-  <img src="docs/images/reading.png" alt="MailCraft with the sample mailbox: folder pane, ribbon, the Inbox grouped by date and the reading pane" width="100%">
-</p>
+![The redesigned MailCraft inbox with its blue header, ribbon, folder pane and reading pane](docs/images/fork-inbox.png)
 
-<table>
-<tr>
-<td width="50%"><img src="docs/images/search-dark.png" alt="Dark mode with a search across all mailboxes" width="100%"></td>
-<td width="50%"><img src="docs/images/compose.png" alt="Writing a reply in the reading pane" width="100%"></td>
-</tr>
-</table>
+## What changed in this fork
 
-MailCraft gives you the everyday Outlook mail workflow with your own mail servers. It keeps a copy
-of your mail on your computer, so it works offline.
+### Desktop interface
+
+The default accent is blue. The top bar groups navigation, ribbon tabs and search, with a second row when space is tight. The ribbon, message rows, selection colors and reading pane have been adjusted to make the active folder, selected message and primary actions easier to spot. The same styling carries through to the [calendar work week](docs/images/fork-calendar.png). Teal remains available in appearance settings.
+
+### Multilingual semantic search
+
+Check **Semantic search** beside the arrow in **Search mail**. You can switch it on or off as you type without losing your query. If the model is missing, choose **Download** to fetch [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small) from this fork’s GitHub release assets, about 488 MB once per model revision. The model is verified before use. Mail text, queries and embeddings stay on your computer during inference.
+
+Try *permission to start printing the festival artwork* in the sample Inbox. The Print Shop message about a poster proof should rank first even when keyword search finds nothing. Select a suggestion to open the message.
+
+![Semantic search checkbox beside the query in the mail search box](docs/images/fork-search.png)
+
+- The ranked section combines keyword and vector matches. Regular search stays available during indexing and when the model is unavailable.
+- The pilot searches up to 5,000 locally available messages in one account per request. Filters, quoted searches and **All mailboxes** use keyword search. Calendar events and attachment contents are planned.
+- Cached vectors are encrypted using a per-account key in the OS credential store. The sample inbox and machines without a usable credential store use memory only. **Clear semantic index** in the scope menu clears cached vectors for that account. The shared model remains installed.
+
+### Install a release
+
+**The first fork release is pending.** Until it is published, use the [source instructions](#try-the-sample-inbox). Upstream downloads do not include these changes.
+
+1. Open [fork releases](https://github.com/matvelloso/mailcraft/releases) and choose an application version, or open the [latest stable release](https://github.com/matvelloso/mailcraft/releases/latest).
+2. Quit MailCraft. Copy the single command for your platform from the release notes into Terminal on macOS or Linux, or PowerShell on Windows.
+3. The command verifies the installer against its release-specific SHA-256. The installer detects your platform, verifies the archive, installs it for your user and starts MailCraft. No GitHub account, Git, Rust, package manager or administrator access is required. Linux needs standard shell utilities, curl, tar and SHA-256 support.
+
+| Platform | CPUs | Installation location |
+| --- | --- | --- |
+| macOS | Apple silicon and Intel, universal app | `~/Applications/MailCraft.app` |
+| Windows | x64 and ARM64 | `%LOCALAPPDATA%\Programs\MailCraft` |
+| Linux | x86-64 and ARM64 | `~/.local/opt/mailcraft` |
+
+The default command **pins that version**. To opt into signed updates, change its final `pinned` argument to `stable` on a stable release, or `preview` to follow previews and stable releases. Run the command with `rollback` to restore the previous app and pin it. Rollback does not restore older mailbox data. Back up your profile before testing an older build. This fork can use the same profile as upstream, so avoid running both against the same data.
+
+## Try the sample inbox
+
+From the checkout directory containing `Cargo.toml`, with Rust installed, run the following command. The sample inbox requires no credentials.
+
+```sh
+cargo run --locked -p mailcraft --features semantic -- --sample
+```
+
+From the parent directory, add `--manifest-path mailcraft/Cargo.toml` immediately after `cargo run`. Omit `--sample` to configure your own account. Browser sign-in depends on the build’s configured [OAuth client IDs](docs/oauth.md).
+
+Before the first model release, prepare the model from its pinned upstream revision. Development builds discover this directory automatically.
+
+```sh
+cargo run --locked --release --manifest-path tools/semantic-bench/Cargo.toml -- install --download tools/semantic-bench/bundle
+```
+
+For an offline installation, use the [verified bundle instructions](tools/semantic-bench/README.md) and set `MAILCRAFT_SEMANTIC_MODEL` to the bundle directory.
 
 ## Features
 
 - **Familiar:** three panes, a ribbon and the usual Outlook shortcuts. Drag messages onto folders.
-- **Accounts:** IMAP or POP with SMTP, JMAP, and Exchange Online (Graph) or on-premises (EWS). Sign in with Microsoft, add Gmail with an [app password](docs/oauth.md#add-the-account-with-an-app-password), see *All Inboxes*, open `.pst` and `.ost` files, and export `.pst` ones.
+- **Accounts:** IMAP or POP with SMTP, JMAP, and Exchange Online (Graph) or on-premises (EWS). In builds with Microsoft OAuth configured, sign in with Microsoft, add Gmail with an [app password](docs/oauth.md#add-the-account-with-an-app-password), see *All Inboxes*, open `.pst` and `.ost` files, and export `.pst` ones.
 - **Works offline:** every folder is kept on disk and synced in the background. Changes you make offline go to the server when you reconnect.
 - **Reading and writing:** conversations, formatted HTML, picture thumbnails, rich-text replies, signatures, drafts, an Outbox, **Print** and **Save as PDF**.
 - **Organising:** archive, flag, pin, snooze, categories, Focused and Other, rules, and Undo.
 - **Search:** works offline, with `from:`, `subject:`, `has:attachment`, `is:unread` and more.
 - **Calendar and people:** day, week and month views, meeting invitations, tasks, a To-Do Bar beside the mail, an address book, and CalDAV/CardDAV, with a mail account or on their own, from any such server (Nextcloud, Baïkal, SOGo, Radicale and others).
-- **Private and secure:** MailCraft talks only to your servers, always over TLS. Passwords stay in the system keychain. Remote pictures load only when you ask. S/MIME and OpenPGP sign and encrypt, and the message you're writing says whether everyone in it can receive it encrypted.
+- **Private and secure:** Mail connections use TLS. Model downloads and release checks contact GitHub. Passwords stay in the system keychain. Remote pictures load only when you ask. S/MIME and OpenPGP sign and encrypt, and the message you're writing says whether everyone in it can receive it encrypted.
 - **Everywhere:** Windows, macOS, Linux and the browser (JMAP accounts only), in 19 interface languages.
 - **Scriptable:** every action is a command with an id. The ribbon, shortcuts, the CLI and `--cmd` all run the same commands.
 
-## Install
-
-Download an installer from [mailcraft.dev](https://mailcraft.dev/#download), which offers the file for your system, or from the [Releases](https://github.com/ZIDAN44/mailcraft/releases) page:
-
-- **Windows:** `.msi`, or a portable zip.
-- **macOS:** `.dmg`.
-- **Linux:** AppImage, `.deb`, `.rpm`, Flatpak or `.tar.gz`.
-- **FreeBSD:** a tarball.
-
-To run MailCraft portably, put a `portable.txt` file beside the app. It then keeps its data in a `MailCraftData` folder next to it. Passwords are never in that folder: a portable copy asks for them at each start, unless **Remember on this computer** was ticked when it asked, which keeps that password in this computer's system keychain (another computer asks again).
-
 ## Uninstall
 
-1. In MailCraft, remove each account (**File** › **Info** › **Remove account**). This also deletes the passwords MailCraft kept in the system keychain.
-2. Remove the app:
-   - **Windows:** in **Settings** › **Apps**, choose MailCraft, then **Uninstall**. For the portable zip, delete its folder.
-   - **macOS:** drag MailCraft from **Applications** to the Bin.
-   - **Linux:** with the package manager it came from (`sudo apt remove mailcraft`, `sudo dnf remove mailcraft`, `flatpak uninstall --delete-data io.github.zidan44.MailCraft`), or delete the AppImage.
-3. To remove your mail and settings too, delete these two folders:
-   - the data files: `MailCraft Files` in your Documents folder, unless you moved them elsewhere;
-   - the settings: `%APPDATA%\MailCraft` on Windows, `~/Library/Application Support/MailCraft` on macOS, `~/.local/share/mailcraft` on Linux.
-
-   A portable copy keeps both in the `MailCraftData` folder beside it.
+Quit MailCraft and remove the application at the path in the table. Remove the adjacent `.mailcraft-channel` and `.mailcraft-previous` if present, plus the Windows Start menu shortcut or Linux `mailcraft-fork.desktop` launcher. Mail and settings are separate. See the [release guide](docs/fork-releases.md) for model locations.
 
 ## Build and run
 
@@ -99,7 +111,7 @@ cd apps/mailcraft-web && trunk serve           # browser: http://127.0.0.1:8774/
 - [How MailCraft is built](docs/architecture.md)
 - [How the interface looks](docs/interface.md)
 - [How sync works](docs/sync.md)
-- [How test builds update themselves](docs/updates.md)
+- [How fork releases update](docs/fork-releases.md)
 - [Microsoft and Google sign-in](docs/oauth.md)
 - [AI assistants: MailCraft's MCP server](docs/mcp.md)
 - [MailCraft in an organisation: its profile](docs/organisations.md)
@@ -111,9 +123,9 @@ cd apps/mailcraft-web && trunk serve           # browser: http://127.0.0.1:8774/
 - Follow the project rules in [AGENTS.md](AGENTS.md): no crashes, no Microsoft assets, clean room.
 - Run `cargo xtask ci` before every commit.
 - To fuzz the parsers, see [fuzzing](fuzz/README.md).
-- The installer scripts live in [`packaging/`](packaging). The `Release` workflow (`release.yml`) runs them and publishes a release.
+- The installer scripts live in [`packaging/`](packaging). The [fork release workflow](.github/workflows/fork-release.yml) publishes versioned builds.
 
-## Sponsors
+## Upstream sponsors
 
 Thanks to [**gipSoft d.o.o.**](https://iplus-framework.com/) for supporting MailCraft's development.
 

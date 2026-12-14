@@ -6,8 +6,8 @@ use egui::{Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Stroke,
 
 mod dark_mail;
 
-/// MailCraft's app colour: a deep teal, distinct from the other Craft apps.
-pub const APP_COLOR: Color32 = Color32::from_rgb(0x0E, 0x7C, 0x86);
+/// MailCraft's app colour: a deep blue.
+pub const APP_COLOR: Color32 = Color32::from_rgb(0x0E, 0x65, 0xB4);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tokens {
@@ -69,9 +69,9 @@ impl Tokens {
             faint: Color32::from_rgb(0x84, 0x8B, 0x95),
             accent: APP_COLOR,
             on_accent: Color32::WHITE,
-            accent_soft: Color32::from_rgb(0xD2, 0xEB, 0xEE),
+            accent_soft: Color32::from_rgb(0xDF, 0xED, 0xFC),
             hover: Color32::from_rgb(0xE8, 0xEB, 0xEE),
-            hover_row: Color32::from_rgb(0xE8, 0xF5, 0xF6),
+            hover_row: Color32::from_rgb(0xEE, 0xF5, 0xFB),
             danger: Color32::from_rgb(0xC4, 0x2B, 0x1C),
             flag: Color32::from_rgb(0xC5, 0x3B, 0x2F),
             ok: Color32::from_rgb(0x1E, 0x8E, 0x3E),
@@ -93,17 +93,17 @@ impl Tokens {
             text: Color32::from_rgb(0xE8, 0xEA, 0xED),
             dim: Color32::from_rgb(0xA9, 0xAF, 0xB7),
             faint: Color32::from_rgb(0x7C, 0x83, 0x8C),
-            accent: Color32::from_rgb(0x3F, 0xB8, 0xC4),
+            accent: Color32::from_rgb(0x80, 0xC3, 0xFF),
             on_accent: Color32::from_rgb(0x0B, 0x1E, 0x21),
-            accent_soft: Color32::from_rgb(0x1D, 0x3B, 0x40),
+            accent_soft: Color32::from_rgb(0x18, 0x3C, 0x5D),
             hover: Color32::from_rgb(0x36, 0x3A, 0x41),
-            hover_row: Color32::from_rgb(0x27, 0x33, 0x36),
+            hover_row: Color32::from_rgb(0x2A, 0x38, 0x45),
             danger: Color32::from_rgb(0xF0, 0x6A, 0x5C),
             flag: Color32::from_rgb(0xF0, 0x6A, 0x5C),
             ok: Color32::from_rgb(0x5C, 0xC9, 0x7B),
             warn: Color32::from_rgb(0xE8, 0xA8, 0x3C),
-            // The light accent with white on it read 2.3:1 (issue #8): a deep teal instead.
-            bar: Color32::from_rgb(0x0B, 0x5F, 0x67),
+            // The light accent with white on it read 2.3:1 (issue #8): a deep blue instead.
+            bar: Color32::from_rgb(0x15, 0x4A, 0x77),
             on_bar: Color32::WHITE,
         }
     }
@@ -113,7 +113,7 @@ impl Tokens {
     }
 
     /// The tokens for a theme with an accent colour of the user's (issue #8: `None` for
-    /// MailCraft's teal) and the top bar coloured or plain. Any colour is made to read: the
+    /// MailCraft's blue) and the top bar coloured or plain. Any colour is made to read: the
     /// accent is darkened (light) or lightened (dark) until text in it reads on the panes, and
     /// the selection and hover tints are made from it light enough for text on them.
     pub fn themed(dark: bool, accent: Option<[u8; 3]>, plain_bar: bool) -> Tokens {

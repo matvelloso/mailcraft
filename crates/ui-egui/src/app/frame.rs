@@ -10,9 +10,9 @@ pub use guard::FramePart;
 pub(crate) use guard::{FrameGuard, guarded_window};
 
 /// The top bar's height: the ribbon's tabs and the search box, one row (issue #22).
-pub(crate) const TOP_BAR_H: f32 = 40.0;
+pub(crate) const TOP_BAR_H: f32 = 44.0;
 /// The top bar's margins, across and down.
-pub(crate) const TOP_BAR_MARGIN: (i8, i8) = (8, 5);
+pub(crate) const TOP_BAR_MARGIN: (i8, i8) = (8, 7);
 /// The narrowest the message list goes beside the reading pane, and the width the reading pane
 /// keeps while the folders and the list have any to give.
 /// The longest pause between the two clicks of a double-click, in seconds: the half second
@@ -413,7 +413,7 @@ impl MailApp {
                     .frame(
                         // No frame of its own: the panel's line under it is its one edge (with
                         // the frame's, it had four within 47 points).
-                        egui::Frame::new().fill(t.chrome).inner_margin(Margin { left: 8, right: 8, top: 4, bottom: 6 }),
+                        egui::Frame::new().fill(t.surface).inner_margin(Margin { left: 8, right: 8, top: 4, bottom: 6 }),
                     )
                     .show(ui, |ui| {
                         // Too wide for the window: its last buttons lose their labels, as few as it
@@ -473,6 +473,7 @@ impl MailApp {
             } else {
                 self.ui.ribbon_rect = None;
             }
+            self.semantic_panel(ui, acts);
             // A newer MailCraft ready to install (or a copy left from before): a bar of its own.
             if self.update_bar_wanted() {
                 egui::Panel::top("update-bar")
@@ -537,6 +538,17 @@ impl MailApp {
             // the two, the pane slides (or changes at once, with animations off). Every module
             // alike, Notes too, so the modules' buttons stay where they are (issue #387).
             let mut expanded = !self.session.prefs.folder_pane_minimized;
+            // Keep the switcher beside folders when all five labels and the mail panes fit.
+            let rail = expanded && ui.available_width() >= 960.0 && ui.available_height() >= 360.0;
+            if rail {
+                start("module-rail")
+                    .resizable(false)
+                    .exact_size(super::ribbon::RAIL_WIDTH)
+                    .frame(egui::Frame::new().fill(t.bg).inner_margin(Margin::symmetric(0, 8)))
+                    .show(ui, |ui| {
+                        super::ribbon::module_rail(ui, &t, module, acts);
+                    });
+            }
             let strip =
                 start("nav-min").resizable(false).exact_size(52.0).frame(egui::Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(4, 8)));
             // In a small window the folders and the list give way, so what's read or written
@@ -546,7 +558,7 @@ impl MailApp {
             // At the size it was last dragged to (issue #171), else as it starts for everyone.
             let full = start("nav")
                 .resizable(true)
-                .default_size(self.ui.pane_sizes.folders.unwrap_or(if module == Module::Mail { 230.0 } else { 260.0 }))
+                .default_size(self.ui.pane_sizes.folders.unwrap_or(if module == Module::Mail { 224.0 } else { 260.0 }))
                 .size_range(170.0..=most_nav)
                 // The folders close to the edge, as their rows are; the other modules' side panes
                 // (a month, the calendars, people) 12 points in (6, against the panes' 14).
@@ -559,13 +571,17 @@ impl MailApp {
                             acts.push(Action::Run("view.folderPane", json!({"minimized": false})));
                         }
                         ui.add_space(10.0);
-                        module_switch_vertical(ui, &t, module, acts);
+                        if !rail {
+                            module_switch_vertical(ui, &t, module, acts);
+                        }
                     });
                     return;
                 }
-                egui::Panel::bottom("modules").frame(egui::Frame::new().inner_margin(Margin::symmetric(0, 4))).show(ui, |ui| {
-                    module_switch(ui, &t, module, acts);
-                });
+                if !rail {
+                    egui::Panel::bottom("modules").frame(egui::Frame::new().inner_margin(Margin::symmetric(0, 4))).show(ui, |ui| {
+                        module_switch(ui, &t, module, acts);
+                    });
+                }
                 // Minimize, as Outlook's ‹ at the top of its folder pane: in Mail at the end of
                 // the folders' first row (issue #188: a row of its own left a strip above them),
                 // elsewhere above the pane, at its end (its left in Arabic and Hebrew, as Mail's).

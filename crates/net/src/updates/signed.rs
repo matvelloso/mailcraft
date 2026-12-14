@@ -28,12 +28,10 @@ use crate::{NetError, Result};
 /// signed or that version won't install it (versions before it hold a download to its SHA-256
 /// alone). Two may be listed while one key takes over from another. How the key was made and how
 /// releases are signed with it: `docs/updates.md`.
-pub const KEYS: &[&str] = &[
-    // The project's key (made 2026-11-27); its secret half is the release workflow's
-    // `MAILCRAFT_UPDATE_KEY`.
-    "RWQ8EKag3Naj3gC0lqpZDefK16t00l/3VO185Ey2T3i/gvy8TRqbJnye",
-];
-
+pub const KEYS: &[&str] = match option_env!("MAILCRAFT_UPDATE_PUBLIC_KEY") {
+    Some(key) => &[key],
+    None => &[],
+};
 /// The largest signature file read (minisign's are about 300 bytes).
 pub(super) const MAX_SIG: usize = 4 << 10;
 

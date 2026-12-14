@@ -288,7 +288,7 @@ fn the_scroll_bar_scrolls_and_leaves_the_selection() {
     frame(&ctx, &mut a, vec![key(Key::ArrowDown, Modifiers::SHIFT), key(Key::End, Modifiers::SHIFT)]);
     let selected = copied(&ctx, &mut a, vec![Event::Copy]).expect("copied");
     // Hovered first, the bar widens to where it can be grabbed.
-    let bar = egui::pos2(area.right() + 20.0, area.top() + 40.0);
+    let bar = egui::pos2(area.right() + 11.0, area.top() + 40.0);
     for _ in 0..10 {
         frame(&ctx, &mut a, vec![Event::PointerMoved(bar)]);
     }

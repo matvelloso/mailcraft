@@ -64,6 +64,7 @@ mod detect;
 #[cfg(test)]
 mod end_to_end;
 mod install;
+mod managed;
 pub mod renamed;
 #[cfg(test)]
 mod tests;
@@ -92,13 +93,15 @@ const DOWNLOADS: &str = "updates";
 
 /// Whether this build updates itself.
 pub fn enabled() -> bool {
-    matches!(CHANNEL, Some("test" | "stable")) && std::env::var_os("MAILCRAFT_NO_AUTO_UPDATE").is_none_or(|v| v.is_empty() || v == "0")
+    !updates::signed::KEYS.is_empty()
+        && (matches!(CHANNEL, Some("test" | "stable")) || (CHANNEL == Some("managed") && managed::installed().is_some()))
+        && std::env::var_os("MAILCRAFT_NO_AUTO_UPDATE").is_none_or(|v| v.is_empty() || v == "0")
 }
 
 /// Whether this is a build of a release (`MAILCRAFT_UPDATE_CHANNEL=stable`): it's offered
 /// releases only, never test builds.
 pub fn stable() -> bool {
-    CHANNEL == Some("stable")
+    CHANNEL == Some("stable") || (CHANNEL == Some("managed") && !matches!(managed::installed(), Some(Kind::Managed(_, "preview"))))
 }
 
 /// Whether this run tries the updater out (`MAILCRAFT_UPDATE_PRETEND_VERSION`): the sample
@@ -110,6 +113,7 @@ pub fn trying_out() -> bool {
 /// How this copy was installed, among the kinds the updater can replace.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
+    Managed(PathBuf, &'static str),
     /// The Windows Installer package, in Program Files: the exe.
     Msi(PathBuf),
     /// The Windows portable zip: the exe, with `portable.txt` beside it.
@@ -145,6 +149,9 @@ impl Kind {
             "x64"
         };
         match self {
+            Kind::Managed(..) if cfg!(windows) => format!("-windows-{arch}.zip"),
+            Kind::Managed(..) if cfg!(target_os = "macos") => "-macos-universal.zip".into(),
+            Kind::Managed(..) => format!("-linux-{arch}.tar.gz"),
             Kind::Msi(_) => format!("-windows-{arch}.msi"),
             Kind::Portable(_) => format!("-windows-{arch}-portable.zip"),
             Kind::MacApp(_) => "-macos-universal.dmg".into(),
@@ -163,7 +170,7 @@ impl Kind {
             Kind::Msi(_) => InstallAsks::Administrator,
             Kind::Package(..) => InstallAsks::Password,
             Kind::Flatpak => InstallAsks::Installer,
-            Kind::Portable(_) | Kind::MacApp(_) | Kind::AppImage(_) | Kind::Tarball(_) => InstallAsks::Nothing,
+            Kind::Managed(..) | Kind::Portable(_) | Kind::MacApp(_) | Kind::AppImage(_) | Kind::Tarball(_) => InstallAsks::Nothing,
         }
     }
 }
@@ -181,6 +188,9 @@ fn unix_arch() -> &'static str {
 
 /// How the running copy was installed, if the updater can replace it.
 pub fn detect() -> Option<Kind> {
+    if CHANNEL == Some("managed") {
+        return managed::installed();
+    }
     let exe = std::env::current_exe().ok()?;
     let exe = plain(exe.canonicalize().unwrap_or(exe));
     detect_at(&exe, &|k| std::env::var_os(k).map(PathBuf::from))
@@ -250,7 +260,7 @@ pub enum Status {
     /// A newer version is downloading: its tag.
     Downloading { tag: String },
     /// A newer version is downloaded and checked: its tag and file.
-    Ready { tag: String, file: PathBuf },
+    Ready { tag: String, file: PathBuf, digest: String },
 }
 
 /// What the window and the updater's thread share.
@@ -596,7 +606,7 @@ impl Updater {
                     }
                 }
                 log::info!("updates: {} is downloaded and checked; it installs when MailCraft closes", release.tag);
-                *status = Status::Ready { tag: release.tag.clone(), file };
+                *status = Status::Ready { tag: release.tag.clone(), file, digest: expected };
                 drop(status);
                 self.wake_window();
                 Ok(())
@@ -624,7 +634,7 @@ impl Updater {
 
     /// [`Updater::install`] once process `pid` has ended (this one's, but for tests).
     fn install_after(&self, restart: bool, pid: u32) -> Result<bool, String> {
-        let Status::Ready { tag, file } = self.status() else { return Ok(false) };
+        let Status::Ready { tag, file, digest } = self.status() else { return Ok(false) };
         if self.shared.started.swap(true, Ordering::SeqCst) {
             return Ok(false);
         }
@@ -635,7 +645,7 @@ impl Updater {
             log::warn!("updates: couldn't note the update: {e}");
         }
         let log = self.data.join(DOWNLOADS).join("install.log");
-        let result = install::helper(&self.kind, &file, pid, restart, &log);
+        let result = install::helper(&self.kind, &file, &digest, pid, restart, &log);
         if result.is_err() {
             self.shared.started.store(false, Ordering::SeqCst);
         }

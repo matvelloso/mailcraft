@@ -63,6 +63,7 @@ echo "==> MailCraft $VERSION for macOS ($ARCH), identity: $IDENTITY, notarize: $
 if [ "$SKIP_BUILD" = 0 ]; then
   args=()
   for t in "${TARGETS[@]}"; do args+=(--target "$t"); done
+  if [ "${MAILCRAFT_UPDATE_CHANNEL:-}" = managed ]; then args+=(--features mailcraft/semantic); fi
   (cd "$ROOT" && cargo build --release --locked -p mailcraft -p mailcraft-cli "${args[@]}")
 fi
 

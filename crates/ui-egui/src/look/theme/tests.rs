@@ -280,11 +280,11 @@ fn text_with_no_colour_reads_on_a_coloured_cell() {
     }
 }
 
-/// Every theme a user can pick (issue #8): light and dark, MailCraft's teal, each named
+/// Every theme a user can pick (issue #8): light and dark, MailCraft's blue, each named
 /// accent and colours chosen freely (the hardest: white, black, yellow, pure green, grey),
 /// with the top bar coloured and plain.
 fn every_theme() -> Vec<(String, Tokens)> {
-    let mut accents: Vec<(String, Option<[u8; 3]>)> = vec![("teal".into(), None)];
+    let mut accents: Vec<(String, Option<[u8; 3]>)> = vec![("default".into(), None)];
     accents.extend(mailcraft_engine::ACCENTS.iter().map(|(n, _)| (n.to_string(), mailcraft_engine::accent_rgb(n))));
     for hex in ["#ffffff", "#000000", "#ffff00", "#00ff00", "#808080", "#ff00ff", "#0000ff", "#7fffd4"] {
         accents.push((hex.into(), mailcraft_engine::accent_rgb(hex)));
@@ -301,10 +301,9 @@ fn every_theme() -> Vec<(String, Tokens)> {
     out
 }
 
-/// MailCraft's own teal is the theme it always had, and its dark top bar is now deep enough
-/// for white on it.
+/// The default theme keeps white text legible on both blue bars.
 #[test]
-fn the_default_accent_is_the_theme_as_it_was() {
+fn the_default_accent_matches_the_base_theme() {
     for dark in [false, true] {
         let (t, was) = (Tokens::themed(dark, None, false), Tokens::for_dark(dark));
         assert_eq!(t, was);

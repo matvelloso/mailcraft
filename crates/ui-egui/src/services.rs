@@ -161,6 +161,10 @@ pub enum KeptOnClose {
 
 /// Platform services the UI needs.
 pub trait Services: Sendable {
+    /// Native, opt-in local search. Platforms without an encoder keep the standard UI.
+    fn semantic(&mut self, _session: &mailcraft_engine::Session, _action: crate::SemanticAction) -> Option<crate::SemanticView> {
+        None
+    }
     /// Unix seconds and the local UTC offset in seconds.
     fn clock(&self) -> (i64, i32);
     /// Whether the window has no title bar of the system's and MailCraft's top bar is its title

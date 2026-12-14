@@ -40,10 +40,18 @@ impl MailApp {
         let row = vec2(full.width(), BAR_ROW_H);
         let mut boxed = 0.0;
         let mut controls = Vec::new();
+        let semantic =
+            if self.session.module == Module::Mail { self.services.semantic(&self.session, SemanticAction::Poll).map(|v| v.enabled) } else { None };
+
         ui.allocate_ui_with_layout(row, bidi::row_from_start(Align::Center), |ui| {
-            if own {
-                let t = self.ui.tokens;
+            let branded = full.width() >= 1120.0;
+            let t = self.ui.tokens;
+            if own || branded {
                 super::caption::mark(ui, &t);
+            }
+            if branded {
+                ui.label(RichText::new("MailCraft").font(theme::semibold(crate::sizes::BODY)).color(t.on_bar));
+                ui.add_space(12.0);
             }
             self.ribbon_tabs(ui, acts);
             controls.push(ui.min_rect());
@@ -53,7 +61,8 @@ impl MailApp {
             // The Activity button's room too, while it shows.
             let activity = if self.activity_shown_now(ui) { 34.0 } else { 0.0 };
             let free = full.width() - used - BAR_END - activity;
-            let fits = free - 24.0 >= MIN_SEARCH_BOX;
+            // Keep room for the scope, a usable query field and the labelled checkbox.
+            let fits = free - 24.0 >= if semantic.is_some() { 480.0 } else { MIN_SEARCH_BOX };
             if self.ui.bar_two_rows == fits {
                 self.ui.bar_two_rows = !fits;
                 ui.ctx().request_repaint();
@@ -64,21 +73,21 @@ impl MailApp {
                 boxed = (free - 24.0).min(MAX_SEARCH_BOX);
                 let centred = (full.width() - boxed) / 2.0 - used;
                 ui.add_space(centred.min(free - boxed - 12.0).max(12.0));
-                controls.push(self.top_search(ui, boxed - 16.0, acts));
+                controls.push(self.top_search(ui, boxed - 16.0, semantic, acts));
             }
             controls.push(self.bar_end(ui, acts));
         });
         if boxed == 0.0 {
             ui.allocate_ui_with_layout(row, Layout::top_down(Align::Center), |ui| {
                 let boxed = (full.width() - 16.0).clamp(80.0, MAX_SEARCH_BOX);
-                controls.push(self.top_search(ui, boxed - 16.0, acts));
+                controls.push(self.top_search(ui, boxed - 16.0, semantic, acts));
             });
         }
         controls
     }
 
     /// The search box on the top bar, `search_w` wide inside its edge; where it is.
-    fn top_search(&mut self, ui: &mut Ui, search_w: f32, acts: &mut Vec<Action>) -> egui::Rect {
+    fn top_search(&mut self, ui: &mut Ui, search_w: f32, semantic: Option<bool>, acts: &mut Vec<Action>) -> egui::Rect {
         let t = self.ui.tokens;
         // On a plain bar the box needs its own edge to stand out.
         let edge = if t.bar == t.chrome { egui::Stroke::new(1.0, t.border) } else { egui::Stroke::NONE };
@@ -92,7 +101,7 @@ impl MailApp {
                 // Keep the search icon and field on the language's reading edge.
                 ui.with_layout(bidi::row_from_start(Align::Center), |ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::hover());
-                    icons::paint(ui.painter(), r, Icon::Search, t.dim);
+                    icons::paint(ui.painter(), r, Icon::Search, t.accent);
                     // In the Calendar, People, Tasks and Notes it searches those (as Outlook's box
                     // searches where you are).
                     let module = self.session.module;
@@ -122,7 +131,7 @@ impl MailApp {
                         }
                         return;
                     }
-                    self.search_box(ui, search_w, acts);
+                    self.search_box(ui, search_w, semantic, acts);
                 });
             })
             .response

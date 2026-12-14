@@ -95,11 +95,20 @@ pub fn show(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Actio
     // A message just opened comes in: fading up from a few pixels below, quickly.
     let key = s.reading.as_ref().map(|r| r.key.to_id()).unwrap_or_default();
     let k = crate::motion::entrance(ui.ctx(), egui::Id::unique(("reading", key)), crate::motion::NORMAL);
-    ui.scope(|ui| {
-        ui.multiply_opacity(k);
-        ui.add_space(6.0 * (1.0 - k));
-        message(s, st, ui, acts, false);
-    });
+    let canvas = ui.available_rect_before_wrap();
+    ui.painter().rect_filled(canvas, 0.0, t.bg);
+    egui::Frame::new()
+        .fill(t.surface)
+        .stroke(egui::Stroke::new(1.0, t.border))
+        .corner_radius(crate::sizes::SURFACE_RADIUS)
+        .outer_margin(CARD_MARGIN)
+        .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            ui.shrink_clip_rect(ui.max_rect());
+            ui.multiply_opacity(k);
+            ui.add_space(6.0 * (1.0 - k));
+            message(s, st, ui, acts, false);
+        });
 }
 
 /// A message in a window of its own. What it asks for applies to that message: it becomes the
@@ -172,18 +181,24 @@ fn message(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action
     let head_was: f32 = ui.ctx().data(|d| d.get_temp(head_id)).unwrap_or(0.0);
     let room = ui.available_height();
     let pinned = r.parsed.as_ref().filter(|_| viewing.is_none() && !locked && room >= PINNED_PANE && head_was <= room / 2.0);
+    // Allow for the card inset and stroke so the subject aligns with the list title.
+    let inset = if in_window { 24 } else { 24 - CARD_MARGIN.left - 1 };
+    let heading = if in_window { READING_TOP } else { READING_TOP - CARD_MARGIN.top - 1 };
     if let Some(p) = pinned {
         let o = Open { r: &r, p, summary: summary.as_ref(), in_window };
         let top = ui.cursor().top();
         // The subject on the list's title's line (READING_TOP: 18 put it 8 points under it).
-        egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: READING_TOP, bottom: 0 }).show(ui, |ui| {
+        egui::Frame::new().inner_margin(Margin { left: inset, right: inset, top: heading, bottom: 0 }).show(ui, |ui| {
             header::header(s, st, ui, &o, header::Part::Pinned, acts);
             attachments_strip(s, st, ui, &o, shown_formatted(s, st, &r.key, p), acts);
         });
         let edge = ui.cursor().top();
         ui.ctx().data_mut(|d| d.insert_temp(head_id, edge - top));
         let line = ui.available_rect_before_wrap();
-        ui.painter().line_segment([egui::pos2(line.left() + 24.0, edge), egui::pos2(line.right() - 24.0, edge)], egui::Stroke::new(1.0, t.border));
+        ui.painter().line_segment(
+            [egui::pos2(line.left() + f32::from(inset), edge), egui::pos2(line.right() - f32::from(inset), edge)],
+            egui::Stroke::new(1.0, t.border),
+        );
     }
     egui::ScrollArea::vertical().auto_shrink(false).id_salt(("reading", in_window, r.key.to_id(), viewing)).show(ui, |ui| {
         // Scrolled by a key of the user's own (issue #414); a page keeps a line or two in sight. At
@@ -193,8 +208,8 @@ fn message(s: &mut Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action
             let by = steps as f32 * 60.0 + pages as f32 * page;
             ui.scroll_with_delta_animation(vec2(0.0, -by), egui::style::ScrollAnimation::none());
         }
-        let top = if pinned.is_some() { 12 } else { READING_TOP };
-        egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top, bottom: 24 }).show(ui, |ui| {
+        let top = if pinned.is_some() { 12 } else { heading };
+        egui::Frame::new().inner_margin(Margin { left: inset, right: inset, top, bottom: 24 }).show(ui, |ui| {
             let Some(p) = &r.parsed else {
                 not_ready(ui, &t, &r, summary.as_ref(), getting_ready, acts);
                 return;
@@ -483,6 +498,7 @@ pub(crate) fn sender_warning(t: &Tokens, ui: &mut Ui, w: &mailcraft_engine::mode
 /// How far down the pane the subject starts: as far as the list's title, beside it, so the two
 /// headings share a line.
 const READING_TOP: i8 = 10;
+const CARD_MARGIN: Margin = Margin::symmetric(8, 5);
 
 /// The reading pane with no message in it, saying `msg` (as shown: its callers translate it).
 fn empty(ui: &mut Ui, t: &Tokens, msg: &str) {

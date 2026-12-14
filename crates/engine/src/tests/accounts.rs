@@ -730,10 +730,17 @@ fn update_checks_tell_newer_releases_and_test_builds() {
         build,
         pre: tag.contains('-'),
         commit: commit.into(),
-        page: format!("https://github.com/ZIDAN44/mailcraft/releases/tag/{tag}"),
+        page: format!("https://github.com/matvelloso/mailcraft/releases/tag/{tag}"),
         download: String::new(),
         ..Default::default()
     };
+    let preview = r("v0.47.0-preview.2", "0.47.0", 2, "");
+    let stable = r("v0.47.0", "0.47.0", 0, "");
+    let next = |current: &str, list: &[Release], stable_only: bool| crate::newer_release(current, None, list, stable_only).map(|r| r.tag.clone());
+    assert_eq!(next("0.47.0-preview.1", std::slice::from_ref(&preview), false), Some(preview.tag.clone()));
+    assert_eq!(next("0.47.0-preview.2", std::slice::from_ref(&preview), false), None);
+    assert_eq!(next("0.46.0", std::slice::from_ref(&preview), true), None);
+    assert_eq!(next("0.47.0-preview.2", std::slice::from_ref(&stable), false), Some(stable.tag.clone()));
     let sha15 = "8bdba5ceb26a8b910102731c634d6998b8ab25d1";
     let sha14 = "23c7fb53b86cce9856b1b9fc76bf32f9ef397b83";
     let list = vec![r("v0.19.0-test.15", "0.19.0", 15, sha15), r("v0.19.0-test.14", "0.19.0", 14, sha14), r("v0.18.0-test.13", "0.18.0", 13, "")];

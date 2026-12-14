@@ -52,6 +52,7 @@ env:
 
 jobs:
   version:
+    if: github.repository != 'matvelloso/mailcraft'
     name: version
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -440,7 +441,7 @@ jobs:
 
   release:
     name: Publish
-    if: "!cancelled() && !contains(needs.*.result, 'failure')"
+    if: "github.repository != 'matvelloso/mailcraft' && !cancelled() && !contains(needs.*.result, 'failure')"
     needs: [version, macos, windows, linux, linux-riscv64, flatpak, freebsd, web]
     runs-on: ubuntu-latest
     timeout-minutes: 10

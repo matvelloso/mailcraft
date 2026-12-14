@@ -720,3 +720,47 @@ fn asks_awaiting(t: &mailcraft_model::search::Term) -> bool {
         _ => false,
     }
 }
+
+impl Session {
+    /// Semantic suggestions may only widen plain, interactive searches within one account.
+    /// Phrases, saved searches, filters and operators keep their exact meaning.
+    pub fn semantic_scope(&self, account: &str) -> Option<(&str, u64)> {
+        use mailcraft_model::search::{Field, Term};
+        let run = self.search_state.run.as_ref()?;
+        let (text, scope) = self.search.as_ref()?;
+        if !run.done()
+            || *scope == SearchScope::All
+            || self.filter != ListFilter::All
+            || self.search_folder.is_some()
+            || self.open_search_folder_name().is_some()
+            || self.account(account).is_none()
+            || run.q != *text
+            || run.scope != *scope
+            || run.folders.is_empty()
+            || run.folders.iter().any(|(a, _)| a != account)
+            || run.query.clauses.is_empty()
+            || !run.query.problems.is_empty()
+            || run.query.clauses.iter().any(|c| c.negated || !matches!(c.term, Term::Words(Field::Any, _)))
+        {
+            return None;
+        }
+        Some((text, self.search_state.changes))
+    }
+
+    /// A bounded snapshot of already loaded summaries. Never load a folder on the UI thread.
+    pub fn semantic_candidates(&self, account: &str, limit: usize) -> Vec<SharedSummary> {
+        if self.semantic_scope(account).is_none() {
+            return Vec::new();
+        }
+        let Some(run) = self.search_state.run.as_ref() else { return Vec::new() };
+        run.folders
+            .iter()
+            .filter(|(a, f)| !self.folder(a, f).is_some_and(|folder| matches!(folder.role, FolderRole::Trash | FolderRole::Junk)))
+            .filter_map(|key| self.cache.get(key))
+            .flat_map(|folder| folder.messages.iter())
+            .filter(|m| m.key.account == account && !m.flags.deleted && m.smime != mailcraft_model::Smime::Encrypted)
+            .take(limit)
+            .cloned()
+            .collect()
+    }
+}

@@ -143,8 +143,8 @@ fn every_view_says_what_it_did() {
         ("notes", &[("view.notes", json!({}))]),
         ("no accounts", &[("account.remove", json!({"account": "sample"}))]),
     ];
-    for (name, commands) in views {
-        let (mut a, dir) = app("snapshot-view");
+    for (index, (name, commands)) in views.into_iter().enumerate() {
+        let (mut a, dir) = app(&format!("snapshot-view-{index}"));
         for (id, params) in commands {
             a.session.run(id, params).unwrap_or_else(|e| panic!("{name}: {id}: {e}"));
         }
@@ -210,7 +210,7 @@ fn typical_messages_are_drawn_as_they_were() {
         let name = file.file_stem().unwrap().to_string_lossy().into_owned();
         let html = std::fs::read_to_string(&file).unwrap().replace("\r\n", "\n").replace('\n', "\r\n");
         for dark in [false, true] {
-            let (mut a, _) = app("snapshot-mail");
+            let (mut a, _) = app(&format!("snapshot-mail-{name}-{dark}"));
             // In the place of one of the sample's.
             let (key, subject) = a.session.list.first().map(|m| (m.key.clone(), m.subject.clone())).unwrap();
             let head = "From: Ana Lima <ana@soundlab.example>\r\nTo: riley@studio.example\r\nDate: Mon, 12 Oct 2026 10:00:00 +0000\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit";

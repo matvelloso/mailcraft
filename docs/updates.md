@@ -1,4 +1,8 @@
-# How MailCraft updates itself
+# Desktop updates
+
+**For matvelloso/mailcraft, see [fork releases](fork-releases.md).** The fork uses its own feed and signing key. Exact pins have no background updater. The packaging and key setup below describe the original upstream distribution.
+
+## Upstream reference
 
 Builds made by MailCraft's release workflow (`release.yml`) update themselves, from
 MailCraft's releases on GitHub (ZIDAN44/mailcraft):

@@ -119,6 +119,7 @@ pub struct UiState {
     pub(crate) org_logo_tex: Option<egui::TextureHandle>,
     pub tab: RibbonTab,
     pub search_text: String,
+    pub(crate) semantic_visible: bool,
     pub(crate) focus_search: bool,
     /// The ribbon's key tips (Alt): the letters typed so far.
     pub(crate) keytips: keytips::KeyTips,

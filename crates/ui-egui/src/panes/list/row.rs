@@ -191,6 +191,9 @@ impl MessageRow<'_> {
         };
         let fill = crate::motion::mix(crate::motion::mix(rest, t.hover_row, hover), t.accent_soft, sel);
         p.rect_filled(r.shrink2(vec2(4.0, 1.0)), f32::from(crate::sizes::CONTROL_RADIUS), fill);
+        if self.selected {
+            p.rect_filled(mr.rect(Rect::from_min_size(r.min, vec2(3.0, r.height()))), 0.0, t.accent);
+        }
         // Unread: a dot in the app colour at the row's start, in the middle of the sender's line,
         // where a row is read from (issues #413, #475). A shape, so it's seen without its colour
         // and in any font; the bar it was, thin at the row's edge, was hard to see, and is the

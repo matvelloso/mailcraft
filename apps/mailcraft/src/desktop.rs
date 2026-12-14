@@ -11,6 +11,8 @@ mod lanes;
 pub(crate) mod launch;
 pub(crate) mod notified;
 pub(crate) mod organisation;
+#[cfg(feature = "semantic")]
+mod semantic;
 pub(crate) mod start;
 pub(crate) mod state_writer;
 pub(crate) mod tray;
@@ -35,6 +37,8 @@ impl Backend for PoolBackend {
 
 #[derive(Default)]
 pub(crate) struct Desktop {
+    #[cfg(feature = "semantic")]
+    pub(crate) semantic: semantic::Search,
     /// Video frames being made, a few at a time.
     pub(crate) frames: video_frames::VideoFrames,
     /// The data files' folder in use, and the app folder whose data files can be moved (`None`
@@ -108,6 +112,11 @@ fn words(english: &str) -> String {
 }
 
 impl Services for Desktop {
+    #[cfg(feature = "semantic")]
+    fn semantic(&mut self, s: &Session, action: mailcraft_ui_egui::SemanticAction) -> Option<mailcraft_ui_egui::SemanticView> {
+        self.semantic.update(s, action)
+    }
+
     fn own_title_bar(&self) -> bool {
         self.own_title_bar
     }

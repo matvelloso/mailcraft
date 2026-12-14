@@ -7,8 +7,23 @@ use super::Kind;
 
 /// Start the helper that puts `file` in place for `kind` once process `pid` has ended; what it
 /// does is written to `log`.
-pub(super) fn helper(kind: &Kind, file: &Path, pid: u32, restart: bool, log: &Path) -> Result<(), String> {
+pub(super) fn helper(kind: &Kind, file: &Path, digest: &str, pid: u32, restart: bool, log: &Path) -> Result<(), String> {
     match kind {
+        Kind::Managed(exe, channel) => {
+            if super::managed::installed().as_ref() != Some(kind) {
+                return Err("installation channel changed".into());
+            }
+            let step = super::managed::step(file, digest, channel);
+            if cfg!(windows) {
+                return windows_helper(pid, &step, exe, restart, log);
+            }
+            let launch = if cfg!(target_os = "macos") {
+                format!("open {}", sh_quote(exe.ancestors().nth(3).ok_or("missing app bundle")?))
+            } else {
+                sh_quote(exe)
+            };
+            unix_helper(pid, &step, restart.then_some(launch.as_str()), log)
+        }
         Kind::Msi(exe) => windows_helper(pid, &msi_step(file), exe, restart, log),
         Kind::Portable(exe) => {
             let dir = exe.parent().ok_or("the app isn't in a folder")?;

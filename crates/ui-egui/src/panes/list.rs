@@ -446,6 +446,8 @@ fn list_body(s: &Session, st: &mut UiState, ui: &mut Ui, acts: &mut Vec<Action>)
             ui.add_space(8.0);
             let msg = if s.search_progress().is_some_and(|p| !p.done) {
                 tl!("Searching…")
+            } else if s.search.is_some() && st.semantic_visible {
+                tl!("No keyword matches.")
             } else if s.search.as_ref().is_some_and(|(_, scope)| *scope == SearchScope::All) {
                 tl!("No results. Try fewer words.")
             } else if s.search.is_some() {

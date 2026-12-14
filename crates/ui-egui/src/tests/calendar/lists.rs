@@ -114,7 +114,8 @@ fn long_lists_scroll_in_order_and_follow_changes() {
     let shown = picked(&texts, a_name, true);
     a_run_of(&shown, &all, 0, false);
     // A letter of the index clicked: the list goes to its heading, the first name under it next.
-    let Some(g) = texts.iter().find(|(t, p)| t == "g" && p.x < 300.0).map(|(_, p)| *p + egui::vec2(2.0, 4.0)) else { panic!("{texts:?}") };
+    let folders = pane_rect(&a, crate::Pane::Folders);
+    let Some(g) = texts.iter().find(|(t, p)| t == "g" && folders.contains(*p)).map(|(_, p)| *p + egui::vec2(2.0, 4.0)) else { panic!("{texts:?}") };
     click(&ctx, &mut a, g);
     for _ in 0..60 {
         let _ = drawn(&ctx, &mut a, vec![]);

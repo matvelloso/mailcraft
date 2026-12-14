@@ -510,9 +510,8 @@ fn minimize_is_at_the_panes_end_in_hebrew() {
             let all = named(&ctx, &mut a, size);
             let minimize =
                 all.iter().find(|n| n.label.as_deref() == Some(tl!("Minimize the folder pane"))).and_then(|n| n.rect).expect("Minimize drawn");
-            // The pane: at the window's left, or its right in Hebrew; Minimize at its other edge.
-            let w = a.ui.pane_sizes.folders.unwrap_or(260.0);
-            let edge = if rtl { size.x - w } else { w };
+            let folders = pane_rect(&a, crate::Pane::Folders);
+            let edge = if rtl { folders.left() } else { folders.right() };
             assert!((minimize.center().x - edge).abs() < 40.0, "{lang} {module}: Minimize by the pane's end {edge}: {minimize:?}");
         }
     }
@@ -571,4 +570,32 @@ fn a_collapsed_folder_opens_when_mail_is_held_over_it() {
     at_time(&mut a, 3.1, vec![Event::PointerMoved(p0)]);
     at_time(&mut a, 5.0, vec![]);
     assert!(collapsed(&a, "Projects/p0"));
+}
+
+#[test]
+fn wide_window_keeps_modules_beside_expanded_folders() {
+    let (mut a, _) = app("module-rail");
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    frame(&ctx, &mut a, vec![]);
+    frame(&ctx, &mut a, vec![]);
+    let all = named(&ctx, &mut a, egui::vec2(1280.0, 800.0));
+    let find = |label: &str| all.iter().find(|n| n.label.as_deref() == Some(label)).and_then(|n| n.rect).unwrap_or_else(|| panic!("missing {label}"));
+    let mail = find("Mail");
+    let calendar = find("Calendar");
+    assert!(mail.right() <= find("Favorites").left());
+    assert!(mail.bottom() <= calendar.top());
+    assert_eq!(mail.center().x, calendar.center().x);
+    // At a smaller width the same buttons share one row below the folders.
+    let narrow = egui::vec2(860.0, 700.0);
+    sized_frame(&ctx, &mut a, narrow, vec![]);
+    let compact = named(&ctx, &mut a, narrow);
+    let button =
+        |label: &str| compact.iter().find(|n| n.label.as_deref() == Some(label)).and_then(|n| n.rect).unwrap_or_else(|| panic!("missing {label}"));
+    assert_eq!(button("Mail").center().y, button("Calendar").center().y);
+    assert!(button("Mail").right() < button("Calendar").left());
+    frame(&ctx, &mut a, vec![]);
+    click_named(&ctx, &mut a, "Calendar");
+    frame(&ctx, &mut a, vec![]);
+    assert_eq!(a.session.module, crate::Module::Calendar);
 }

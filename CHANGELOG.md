@@ -8,6 +8,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 version is a milestone, named in italics under its heading. Numbers like (#11) are tester issues
 on GitHub.
 
+## Unreleased
+
+- Added [fork releases](docs/fork-releases.md) with per-user installers, exact pins, signed stable and preview updates, rollback and an optional verified model download.
+- Updated the desktop layout with a blue accent, revised ribbon, message list and reading pane.
+
+- Desktop builds with the optional `semantic` feature can [find related mail by meaning](docs/semantic-search.md#phase-2-desktop-pilot) on this computer, alongside the usual keyword results. Toggle **Semantic search** directly in the mail search box.
+
 ## 0.46.0
 
 *What testers meet with 0.45.*

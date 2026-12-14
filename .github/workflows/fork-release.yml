@@ -1,0 +1,203 @@
+name: Fork desktop release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ github.ref_name }}
+  MAILCRAFT_UPDATE_PUBLIC_KEY: ${{ vars.MAILCRAFT_UPDATE_PUBLIC_KEY }}
+  MAILCRAFT_BUILD_SHA: ${{ github.sha }}
+
+jobs:
+  build:
+    if: github.repository == 'matvelloso/mailcraft' && startsWith(github.ref, 'refs/tags/v')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-latest, arch: universal, target: 'aarch64-apple-darwin,x86_64-apple-darwin' }
+          - { runner: windows-latest, arch: x64, target: x86_64-pc-windows-msvc }
+          - { runner: windows-latest, arch: arm64, target: aarch64-pc-windows-msvc }
+          - { runner: ubuntu-22.04, arch: x64, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-22.04-arm, arch: arm64, target: aarch64-unknown-linux-gnu }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    env:
+      ARCH: ${{ matrix.arch }}
+      TARGET: ${{ matrix.target }}
+      MAILCRAFT_UPDATE_CHANNEL: managed
+      MAILCRAFT_MICROSOFT_CLIENT_ID: ${{ vars.MAILCRAFT_MICROSOFT_CLIENT_ID }}
+      MAILCRAFT_GOOGLE_CLIENT_ID: ${{ vars.MAILCRAFT_GOOGLE_CLIENT_ID }}
+      CRAFT_FONTS_DIR: ${{ github.workspace }}/craft-fonts
+      CRAFT_FONTS_REQUIRED: '1'
+      CRAFT_I18N_DIR: ${{ github.workspace }}/craft-i18n
+      CRAFT_I18N_REQUIRED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate tag and signing configuration
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$ ]]
+          [[ "$MAILCRAFT_UPDATE_PUBLIC_KEY" =~ ^RW[A-Za-z0-9+/]{54}$ ]]
+          echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
+          echo "I18N=$(cat craft-i18n.rev)" >> "$GITHUB_ENV"
+          mkdir out
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: storytold/craft-fonts
+          ref: 16bbfc3d451fad51971ca3f2a28c1e69e279b67c
+          path: craft-fonts
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: storytold/craft-i18n
+          ref: ${{ env.I18N }}
+          path: craft-i18n
+          persist-credentials: false
+      - uses: step-security/dtolnay-rust-toolchain@8dd607977d06adf4ed49b190381e74c17a9dd25f
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxrandr-dev libxi-dev libgl1-mesa-dev
+      - shell: bash
+        run: cargo xtask version set "$VERSION"
+      - name: Test search, signatures and installer
+        if: runner.os == 'Linux' && matrix.arch == 'x64'
+        run: |
+          bash packaging/fork/test.sh
+          cargo test --locked -p mailcraft-engine --lib update_checks_tell
+          cargo test --locked -p mailcraft-net --lib updates
+          cargo test --locked -p mailcraft-ui-egui --lib semantic::tests
+          cargo test --locked -p mailcraft --features semantic --bin mailcraft -- desktop::semantic self_update::managed
+      - name: Import Developer ID
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          : "${APPLE_CERTIFICATE:?Developer ID required}"
+          bash packaging/macos/import-cert.sh
+      - name: Sign and notarize universal application
+        if: runner.os == 'macOS'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          : "${APPLE_ID:?}" "${APPLE_PASSWORD:?}" "${APPLE_TEAM_ID:?}" "${MACOS_SIGN_IDENTITY:?}"
+          sed -i '' 's/io.github.zidan44.MailCraft/io.github.matvelloso.MailCraft/g' packaging/macos/Info.plist.in
+          bash packaging/macos/package.sh --arch universal
+          xcrun stapler validate target/macos-package/MailCraft.app
+          ditto -c -k --keepParent target/macos-package/MailCraft.app "out/mailcraft-$TAG-macos-universal.zip"
+          bash packaging/fork/smoke.sh "out/mailcraft-$TAG-macos-universal.zip"
+      - name: Build Linux archive
+        if: runner.os == 'Linux'
+        run: |
+          cargo build --release --locked --features semantic -p mailcraft
+          mkdir -p stage/bin
+          cp target/release/mailcraft stage/bin/
+          cp LICENSE-* ATTRIBUTION.md stage/
+          tar -C stage -czf "out/mailcraft-$TAG-linux-$ARCH.tar.gz" .
+          bash packaging/fork/smoke.sh "out/mailcraft-$TAG-linux-$ARCH.tar.gz"
+      - name: Build Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $flag = 'CARGO_TARGET_' + ($env:TARGET.ToUpper() -replace '-', '_') + '_RUSTFLAGS'
+          Set-Item "env:$flag" '-Ctarget-feature=+crt-static'
+          cargo build --release --locked --features semantic -p mailcraft --target $env:TARGET
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          mkdir stage
+          Copy-Item "target/$env:TARGET/release/mailcraft.exe", 'LICENSE-*', 'ATTRIBUTION.md' stage
+      - name: Sign and package Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (!$env:WINDOWS_CERTIFICATE) { throw 'Windows certificate required' }
+          ./packaging/windows/sign.ps1 stage/mailcraft.exe
+          if ((Get-AuthenticodeSignature stage/mailcraft.exe).Status -ne 'Valid') { throw 'Invalid Authenticode signature' }
+          $file = "out/mailcraft-$env:TAG-windows-$env:ARCH.zip"
+          Compress-Archive -Path stage/* -DestinationPath $file
+          ./packaging/fork/smoke.ps1 $file
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: desktop-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: desktop-*
+          path: out
+          merge-multiple: true
+      - name: Prepare pinned installers and signed release inventory
+        env:
+          UPDATE_KEY: ${{ secrets.MAILCRAFT_UPDATE_KEY }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y minisign
+          bash packaging/fork/render.sh "$TAG" out > notes.md
+          cp tools/semantic-bench/encoder/manifest.json out/model.json
+          cd out
+          sha256sum -- * > SHA256SUMS.txt
+          key="$RUNNER_TEMP/update.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "${UPDATE_KEY:?}" > "$key")
+          minisign -S -s "$key" -m SHA256SUMS.txt -t "MailCraft $TAG" </dev/null
+          minisign -V -P "$MAILCRAFT_UPDATE_PUBLIC_KEY" -m SHA256SUMS.txt
+      - name: Stage the pinned model when its revision changes
+        id: model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          model="model-$(jq -r .revision out/model.json)"
+          echo "tag=$model" >> "$GITHUB_OUTPUT"
+          if gh release view "$model" --json isDraft --jq '.isDraft' | grep -qx false; then
+            gh release download "$model" --dir model --pattern '*.json' --pattern '*.safetensors'
+          else
+            echo 'publish=yes' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify hashes, manifest signature and numerical parity
+        run: |
+          source=model
+          if [ ! -d model ]; then source=--download; fi
+          cargo run --locked --release --manifest-path tools/semantic-bench/Cargo.toml -- install "$source" verified
+      - name: Publish completed drafts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODEL: ${{ steps.model.outputs.tag }}
+          NEW_MODEL: ${{ steps.model.outputs.publish }}
+        run: |
+          if [ "$NEW_MODEL" = yes ]; then
+            gh release create "$MODEL" verified/* --draft --prerelease --target "$GITHUB_SHA" --title "Multilingual E5 Small" --notes "MIT. Source: https://huggingface.co/intfloat/multilingual-e5-small/tree/${MODEL#model-}"
+            gh release edit "$MODEL" --draft=false --latest=false
+          fi
+          flags=()
+          if [[ "$TAG" == *-preview.* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" out/* --verify-tag --draft "${flags[@]}" --title "MailCraft $TAG" --notes-file notes.md
+          gh release edit "$TAG" --draft=false

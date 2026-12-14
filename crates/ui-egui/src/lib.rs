@@ -33,6 +33,8 @@ mod rich_edit;
 /// Every dialog, for screenshots: in the tests, and in the app with `--features screens` alone.
 #[cfg(any(test, feature = "screens"))]
 pub mod screens;
+mod semantic;
+pub use semantic::{SemanticAction, SemanticHit, SemanticView};
 mod services;
 
 // Each part by its own name, wherever its file sits (`crate::list`, `mailcraft_ui_egui::theme`).

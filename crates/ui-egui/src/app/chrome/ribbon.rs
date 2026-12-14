@@ -223,7 +223,7 @@ pub(crate) fn module_switch(ui: &mut Ui, t: &Tokens, module: Module, acts: &mut 
         let n = MODULES.len() as f32;
         let w = ((ui.available_width() - 4.0 * (n - 1.0)) / n).clamp(26.0, 40.0);
         for each in MODULES {
-            module_button(ui, t, module, each, w, acts);
+            module_button(ui, t, module, each, Some(w), acts);
         }
     });
 }
@@ -231,20 +231,52 @@ pub(crate) fn module_switch(ui: &mut Ui, t: &Tokens, module: Module, acts: &mut 
 /// The modules one above another (the minimized folder pane).
 pub(crate) fn module_switch_vertical(ui: &mut Ui, t: &Tokens, module: Module, acts: &mut Vec<Action>) {
     for each in MODULES {
-        module_button(ui, t, module, each, 40.0, acts);
+        module_button(ui, t, module, each, Some(40.0), acts);
     }
 }
 
-/// One module's button, `width` wide (of [`MODULES`]; `module`: the one shown): its icon, named
-/// and on hover; a click shows the module.
-fn module_button(ui: &mut Ui, t: &Tokens, module: Module, (m, icon, label, code): (Module, Icon, &str, &str), width: f32, acts: &mut Vec<Action>) {
-    let (r, resp) = ui.allocate_exact_size(vec2(width, 34.0), Sense::click());
+pub(crate) const RAIL_WIDTH: f32 = 68.0;
+
+pub(crate) fn module_rail(ui: &mut Ui, t: &Tokens, module: Module, acts: &mut Vec<Action>) {
+    for each in MODULES {
+        module_button(ui, t, module, each, None, acts);
+    }
+}
+
+/// Compact buttons show only the icon. The wide rail also has room for a caption.
+fn module_button(
+    ui: &mut Ui,
+    t: &Tokens,
+    module: Module,
+    (m, icon, label, code): (Module, Icon, &str, &str),
+    compact_width: Option<f32>,
+    acts: &mut Vec<Action>,
+) {
+    let rail = compact_width.is_none();
+    let width = compact_width.unwrap_or(RAIL_WIDTH);
+    let (r, resp) = ui.allocate_exact_size(vec2(width, if rail { 54.0 } else { 34.0 }), Sense::click());
     let on = m == module;
     widgets::named(ui, &resp, tl!(label), true, Some(on));
     if on || resp.hovered() {
         ui.painter().rect_filled(r, f32::from(crate::sizes::CONTROL_RADIUS), if on { t.accent_soft } else { t.hover });
     }
-    icons::paint(ui.painter(), icons::centered(r, 19.0), icon, if on { t.accent } else { t.dim });
+    let ink = if on { t.accent } else { t.dim };
+    let mut center = r;
+    if rail {
+        let p = ui.painter();
+        if on {
+            let x = if i18n::current().rtl() { r.right() - 3.0 } else { r.left() };
+            p.rect_filled(egui::Rect::from_min_size(egui::pos2(x, r.top()), vec2(3.0, r.height())), 0.0, t.accent);
+        }
+        // Long translations retain the tooltip and accessible name at large text sizes.
+        let caption = p.layout_no_wrap(tl!(label).to_string(), theme::regular(crate::sizes::CAPTION), ink);
+        let size = caption.size();
+        if size.x <= r.width() - 8.0 && size.y <= 20.0 {
+            center = r.translate(vec2(0.0, -9.0));
+            p.galley(egui::pos2(r.center().x - size.x / 2.0, r.bottom() - size.y - 4.0), caption, ink);
+        }
+    }
+    icons::paint(ui.painter(), icons::centered(center, if rail { 21.0 } else { 19.0 }), icon, ink);
     if resp.on_hover_text(tl!(label)).clicked() {
         acts.push(Action::Run("view.module", json!({"name": code})));
     }

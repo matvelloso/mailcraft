@@ -50,7 +50,7 @@ pub(crate) enum ChipDone {
 const CHIP_MAX: f32 = 260.0;
 
 /// The text box after the chips is at least this wide, else it goes to a line of its own.
-const TYPING_MIN: f32 = 140.0;
+const TYPING_MIN: f32 = 80.0;
 
 /// The text box after the chips of a box folded to one line ([`chips_and_typing`]) is at least
 /// this wide.

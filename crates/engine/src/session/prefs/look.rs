@@ -1,10 +1,10 @@
 //! The interface's look kept in the settings: its accent colour and its text size.
 
-/// The accent colours offered by name (issue #8), each `(name, #rrggbb)`: MailCraft's teal
+/// The accent colours offered by name (issue #8), each `(name, #rrggbb)`: MailCraft's blue
 /// first. Any other colour can be given as `#rrggbb`.
 pub const ACCENTS: [(&str, &str); 8] = [
+    ("blue", "#0e65b4"),
     ("teal", "#0e7c86"),
-    ("blue", "#2563c9"),
     ("indigo", "#4f52b8"),
     ("violet", "#7a4cc2"),
     ("rose", "#b8326a"),
@@ -44,7 +44,7 @@ pub(super) fn checked_text_size<'de, D: serde::Deserializer<'de>>(d: D) -> Resul
 /// MailCraft's own. `None` when it's neither.
 pub fn accent_code(given: &str) -> Option<String> {
     let g = given.trim().to_ascii_lowercase();
-    if g.is_empty() || g == "teal" || g == "default" {
+    if g.is_empty() || g == "blue" || g == "default" {
         return Some(String::new());
     }
     if ACCENTS.iter().any(|(n, _)| *n == g) {

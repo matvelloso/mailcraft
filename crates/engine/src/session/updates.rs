@@ -31,12 +31,16 @@ pub fn newer_release<'a>(
     };
     // A version's release after its test builds, the later test build after the earlier.
     let rank = |r: &mailcraft_model::job::Release| parse(&r.version).map(|v| (v, !r.pre, r.build));
-    let current = parse(version)?;
+    let (base, preview) = version.split_once("-preview.").map_or((version, None), |(base, n)| (base, n.parse::<u32>().ok()));
+    let current = parse(base)?;
     let newest = releases.iter().filter(|r| !(stable_only && r.pre)).filter_map(|r| rank(r).map(|k| (k, r))).max_by_key(|(k, _)| *k)?;
     match newest.0.0.cmp(&current) {
         std::cmp::Ordering::Greater => Some(newest.1),
         std::cmp::Ordering::Less => None,
         std::cmp::Ordering::Equal => {
+            if let Some(build) = preview {
+                return ((current, false, build) < newest.0).then_some(newest.1);
+            }
             let sha = build_sha.map(str::trim).filter(|s| s.len() >= 7)?;
             let mine = releases.iter().find(|r| !r.commit.is_empty() && (r.commit.starts_with(sha) || sha.starts_with(&r.commit)))?;
             rank(mine).is_some_and(|k| k < newest.0).then_some(newest.1)

@@ -232,7 +232,7 @@ fn small_forms_are_as_tall_as_their_fields() {
         for _ in 0..4 {
             shown = drawn_text(&ctx, a, size);
         }
-        let at = |what: &str| shown.iter().find(|d| d.text == what).map(|d| d.rect).unwrap_or_else(|| panic!("no {what:?}"));
+        let at = |what: &str| shown.iter().rfind(|d| d.text == what).map(|d| d.rect).unwrap_or_else(|| panic!("no {what:?}"));
         let (field, ok) = (at(last), at("Cancel"));
         a.ui.dialog = None;
         ok.top() - field.bottom()

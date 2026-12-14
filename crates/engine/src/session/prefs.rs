@@ -280,7 +280,7 @@ pub struct Prefs {
     /// Send / Receive asked for (F9) opens its progress window. Off unless asked for, as
     /// Outlook's: the status bar says how it goes, and opens the window when clicked.
     pub open_send_receive: bool,
-    /// The accent colour (issue #8): empty for MailCraft's teal, a named one ([`ACCENTS`]), or
+    /// The accent colour (issue #8): empty for MailCraft's blue, a named one ([`ACCENTS`]), or
     /// any colour as `#rrggbb`. The window adjusts it to read well in light and dark.
     pub accent: String,
     /// The top bar in plain pane colours instead of the accent colour (issue #8, as Office's

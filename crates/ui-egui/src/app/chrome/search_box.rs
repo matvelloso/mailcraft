@@ -141,7 +141,7 @@ impl MailApp {
     }
 
     /// The mail search box itself, `width` wide.
-    pub(crate) fn search_box(&mut self, ui: &mut Ui, width: f32, acts: &mut Vec<Action>) {
+    pub(crate) fn search_box(&mut self, ui: &mut Ui, width: f32, semantic: Option<bool>, acts: &mut Vec<Action>) {
         let t = self.ui.tokens;
         let scope = self.session.search.as_ref().map_or(self.session.prefs.search_scope, |(_, s)| *s);
         // Where to look, as Outlook's menu at the box's left: its words and the app's chevron, a
@@ -154,12 +154,24 @@ impl MailApp {
                     ui.close();
                 }
             }
+            self.semantic_menu(ui);
         });
         let (line, _) = ui.allocate_exact_size(egui::vec2(1.0, 16.0), egui::Sense::hover());
         ui.painter().rect_filled(line, 0.0, t.border);
         // The words get what's left: the box keeps one width whatever the menu says, and room for
         // its two buttons (Clear's kept when it isn't shown).
         let button = 22.0 + ui.spacing().item_spacing.x;
+        let available = width - ui.min_rect().width() - 2.0 * button - ui.spacing().item_spacing.x;
+        let label = tl!("Semantic search");
+        let font = theme::regular(crate::sizes::BODY);
+        let (toggle_width, compact) = if semantic.is_some() {
+            let text_width = ui.painter().layout_no_wrap(label.to_owned(), font.clone(), t.text).size().x;
+            let check_width = 28.0 + ui.spacing().item_spacing.x;
+            let compact = available - check_width - text_width < 80.0;
+            (if compact { check_width } else { check_width + text_width }, compact)
+        } else {
+            (0.0, false)
+        };
         // An id of its own: one counted from its place on the bar changed as the Search tab came
         // before it, and the box lost the focus it had just been given, the tab going as the
         // pointer left (issue #158).
@@ -167,7 +179,7 @@ impl MailApp {
             .id(egui::Id::unique("mailcraft-mail-search"))
             .hint_text(tl!("Search mail"))
             .frame(egui::Frame::NONE)
-            .desired_width((width - ui.min_rect().width() - 2.0 * button - ui.spacing().item_spacing.x).max(80.0))
+            .desired_width((available - toggle_width).max(80.0))
             .text_color(t.text);
         // What it understands, on hover (it was the box's hint, over what was typed).
         let resp = ui.add(te).on_hover_text(tl!("Search mail (from:, subject:, has:attachment…)"));
@@ -223,6 +235,21 @@ impl MailApp {
         } else if widgets::tiny_icon_button(ui, Icon::Close, "Clear search", &t).clicked() {
             acts.push(Action::Run("search.clear", json!({})));
             self.ui.search_drop = SearchDrop::None;
+        }
+        if let Some(mut enabled) = semantic {
+            let check = if compact {
+                let check = ui.add(egui::Checkbox::without_text(&mut enabled));
+                check.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, enabled, label));
+                check
+            } else {
+                let ink = if enabled { t.accent } else { t.text };
+                ui.checkbox(&mut enabled, RichText::new(label).font(font).color(ink))
+            };
+            if check.on_hover_text(format!("{} · {}", label, tl!("Local only · Current mailbox"))).changed() {
+                self.services.semantic(&self.session, if enabled { SemanticAction::Enable } else { SemanticAction::Disable });
+                self.ui.search_drop = SearchDrop::None;
+                resp.request_focus();
+            }
         }
         let open = matches!(self.ui.search_drop, SearchDrop::Advanced(_));
         if widgets::tiny_icon_button(ui, Icon::ChevronDown, "Advanced search", &t).clicked() {

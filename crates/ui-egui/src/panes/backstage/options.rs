@@ -167,11 +167,11 @@ fn switch_row(s: &Session, ui: &mut Ui, t: &Tokens, first: bool, w: Switch<'_>, 
     });
 }
 
-/// The accent colours as swatches (MailCraft's teal first), then any colour with a picker.
+/// The accent colours as swatches (MailCraft's blue first), then any colour with a picker.
 fn accent_choice(ui: &mut Ui, t: &Tokens, current: &str, acts: &mut Vec<Action>) {
     let names = [
-        ("teal", tl!("Teal")),
         ("blue", tl!("Blue")),
+        ("teal", tl!("Teal")),
         ("indigo", tl!("Indigo")),
         ("violet", tl!("Violet")),
         ("rose", tl!("Rose")),
@@ -179,7 +179,7 @@ fn accent_choice(ui: &mut Ui, t: &Tokens, current: &str, acts: &mut Vec<Action>)
         ("orange", tl!("Orange")),
         ("green", tl!("Green")),
     ];
-    // The row is laid out from its end: the swatches go in the other way round, so teal reads
+    // The row is laid out from its end: the swatches go in the other way round, so blue reads
     // first (and the picker last).
     let from_end = ui.layout().prefer_right_to_left() != crate::i18n::current().rtl();
     ui.horizontal(|ui| {
@@ -217,7 +217,7 @@ fn accent_choice(ui: &mut Ui, t: &Tokens, current: &str, acts: &mut Vec<Action>)
         let ordered: Vec<(&str, &str)> = if from_end { names.iter().rev().copied().collect() } else { names.to_vec() };
         for (code, label) in ordered {
             let rgb = mailcraft_engine::accent_rgb(code).unwrap_or(APP_RGB);
-            let on = current == code || (code == "teal" && current.is_empty());
+            let on = current == code || (code == "blue" && current.is_empty());
             let (rect, resp) = ui.allocate_exact_size(vec2(24.0, 24.0), Sense::click());
             widgets::named(ui, &resp, label, true, Some(on));
             let fill = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);

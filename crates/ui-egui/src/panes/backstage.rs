@@ -716,7 +716,7 @@ fn about(
         }
         setting_row(ui, t, false, name(t, tl!("Source code and issues")), None, |ui| {
             if ui.button(tl!("Open on GitHub")).clicked() {
-                acts.push(Action::OpenUrl("https://github.com/ZIDAN44/mailcraft".into()));
+                acts.push(Action::OpenUrl("https://github.com/matvelloso/mailcraft".into()));
             }
         });
     });

@@ -301,14 +301,14 @@ fn the_window_sees_where_the_update_is() {
     u.shared.progress.done.store(10, Ordering::Relaxed);
     u.shared.progress.total.store(40, Ordering::Relaxed);
     assert_eq!(u.state(), UpdateState::Downloading { version: "0.25.0-test.22".into(), done: 10, total: 40 });
-    u.set_status(Status::Ready { tag: "v0.25.0-test.22".into(), file: dir.join("x.msi") });
+    u.set_status(Status::Ready { digest: String::new(), tag: "v0.25.0-test.22".into(), file: dir.join("x.msi") });
     assert_eq!(
         u.state(),
         UpdateState::Ready { version: "0.25.0-test.22".into(), asks: InstallAsks::Administrator },
         "the MSI asks for an administrator"
     );
     let portable = Updater::new(Kind::Portable(PathBuf::from("m.exe")), dir.clone(), mailcraft_net::updates::Feed::github(), "0.24.0".into(), false);
-    portable.set_status(Status::Ready { tag: "v0.25.0-test.22".into(), file: dir.join("x.zip") });
+    portable.set_status(Status::Ready { digest: String::new(), tag: "v0.25.0-test.22".into(), file: dir.join("x.zip") });
     assert_eq!(portable.state(), UpdateState::Ready { version: "0.25.0-test.22".into(), asks: InstallAsks::Nothing });
     // Closing without updating: nothing is started.
     u.keep_for_later();
@@ -396,7 +396,7 @@ fn updates_turned_off_ask_nothing() {
     u.follow_choice(mailcraft_engine::policy::Updates::Stable);
     assert!(u.check(None, &mut None).is_err());
     u.follow_choice(mailcraft_engine::policy::Updates::Off);
-    u.set_status(Status::Ready { tag: "v0.25.0".into(), file: dir.join("x.msi") });
+    u.set_status(Status::Ready { digest: String::new(), tag: "v0.25.0".into(), file: dir.join("x.msi") });
     u.closing();
     assert!(!u.shared.started.load(Ordering::SeqCst), "not installed");
     let _ = std::fs::remove_dir_all(&dir);

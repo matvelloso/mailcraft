@@ -212,7 +212,7 @@ fn the_view_tab_turns_its_parts_on_and_off() {
     settle(&ctx, &mut a);
     let find = |ctx: &egui::Context, a: &mut MailApp, what: &str, under: f32| {
         let all = drawn(ctx, a, SIZE);
-        all.iter().find(|(s, r)| s == what && r.top() > under).map(|(_, r)| *r).unwrap_or_else(|| panic!("no {what:?} under {under}"))
+        all.iter().rfind(|(s, r)| s == what && r.top() > under).map(|(_, r)| *r).unwrap_or_else(|| panic!("no {what:?} under {under}"))
     };
     // By its name (in a narrower ribbon its words give way, its icon stays).
     let button = named(&ctx, &mut a, SIZE).into_iter().find(|n| n.name() == Some("To-Do Bar")).and_then(|n| n.rect).expect("To-Do Bar");
@@ -453,7 +453,7 @@ fn a_click_on_the_line_leaves_nothing_behind() {
     assert_eq!(line_colour(&out, edge), accent, "lit under the pointer");
     // Clicked, then the pointer elsewhere: neither.
     click(&ctx, &mut a, line);
-    let away = egui::pos2(edge - 300.0, 400.0);
+    let away = pane_rect(&a, crate::Pane::Reading).center();
     frame(&ctx, &mut a, vec![Event::PointerMoved(away)]);
     let out = sized_frame(&ctx, &mut a, SIZE, vec![]);
     assert_eq!(out.platform_output.cursor_icon, egui::CursorIcon::Default, "the pointer away from the line");

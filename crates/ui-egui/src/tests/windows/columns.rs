@@ -239,7 +239,7 @@ fn narrow_columns_give_way_and_never_overlap() {
             let shown = drawn(&ctx, &mut a, size);
             let line = at(&shown, "Subject");
             // The list: from the folder pane's edge to the reading pane's, or the window's.
-            let left = a.ui.pane_sizes.folders.unwrap_or(0.0);
+            let left = pane_rect(&a, crate::Pane::List).left();
             let right = a.ui.pane_sizes.list.filter(|_| pane == ReadingPane::Right).map_or(w, |l| left + l);
             let mut names: Vec<egui::Rect> = shown
                 .iter()

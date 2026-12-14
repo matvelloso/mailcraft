@@ -161,6 +161,10 @@ pub(crate) fn app(name: &str) -> (MailApp, std::path::PathBuf) {
     (MailApp::new(s, Box::new(NullBackend), Box::new(NullServices(NOW))), dir)
 }
 
+pub(crate) fn pane_rect(a: &MailApp, pane: crate::Pane) -> egui::Rect {
+    a.ui.panes.iter().find(|(p, _)| *p == pane).map(|(_, rect)| *rect).expect("pane drawn")
+}
+
 pub(crate) fn frame(ctx: &egui::Context, app: &mut MailApp, events: Vec<Event>) {
     let size = windows::layout::SIZE.with(std::cell::Cell::get);
     windows::layout::dress(app);

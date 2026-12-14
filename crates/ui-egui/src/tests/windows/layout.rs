@@ -633,7 +633,7 @@ fn the_panes_keep_their_sizes_between_starts() {
     let first = a.ui.pane_sizes;
     let (folders, list) = (first.folders.expect("the folder pane's width"), first.list.expect("the list's width"));
     // The edge between the list and the reading pane, dragged 100 points to the right.
-    let edge = egui::pos2(folders + list + 1.0, 400.0);
+    let edge = egui::pos2(pane_rect(&a, crate::Pane::List).right() + 1.0, 400.0);
     let press = |pos, pressed| Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
     frame(&ctx, &mut a, vec![Event::PointerMoved(edge)]);
     frame(&ctx, &mut a, vec![press(edge, true)]);
@@ -705,7 +705,7 @@ fn a_long_searchs_heading_stays_in_the_list() {
     for _ in 0..3 {
         drawn_text(&ctx, &mut a, size);
     }
-    let (folders, list) = (a.ui.pane_sizes.folders.unwrap(), a.ui.pane_sizes.list.unwrap());
+    let list = a.ui.pane_sizes.list.unwrap();
     let query = format!("subject:\"{}\"", "Re: the grading notes for reels two and three, warmer, and the sound mix ".repeat(3));
     a.run("search.run", json!({"query": query}));
     let mut heading = None;
@@ -714,7 +714,8 @@ fn a_long_searchs_heading_stays_in_the_list() {
     }
     let heading = heading.expect("the search's heading");
     assert_eq!(a.ui.pane_sizes.list, Some(list), "the list keeps its width");
-    assert!(heading.rect.right() <= folders + list, "{:?} runs past the list's edge at {}", heading.rect, folders + list);
+    let edge = pane_rect(&a, crate::Pane::List).right();
+    assert!(heading.rect.right() <= edge, "{:?} runs past the list's edge at {edge}", heading.rect);
 }
 
 /// The ribbon fitted to a window too narrow for all its words keeps its buttons where they are,
