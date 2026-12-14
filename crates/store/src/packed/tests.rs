@@ -44,7 +44,7 @@ fn only_windows_sharing_violations_say_a_data_file_is_in_use() {
         let file = t.join("held.mailcraft");
         std::fs::write(&file, b"anything").unwrap();
         let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
-        let e = super::read_data_file(&file, &t.join("read.tmp"), &|| false, &mut |_| Ok(())).unwrap_err();
+        let e = super::read_data_file(&file, &t.join("read.tmp"), None, &|| false, &mut |_| Ok(())).unwrap_err();
         drop(held);
         assert!(e.to_string().contains("in use"), "{e}");
     }
